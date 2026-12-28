@@ -1,0 +1,68 @@
+[
+  {
+    "user_id": "10000000-0000-4000-8000-000000000001",
+    "role": "Manager",
+    "department": "Sales",
+    "branch": "HCM",
+    "permissions": [
+      "llm.chat",
+      "orders.read",
+      "orders.note",
+      "orders.refund"
+    ]
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000002",
+    "role": "FinanceApprover",
+    "department": "Finance",
+    "branch": "HCM",
+    "permissions": [
+      "approvals.read",
+      "approvals.decide"
+    ]
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000003",
+    "role": "PolicyAdmin",
+    "department": "Sales",
+    "branch": "HCM",
+    "permissions": [
+      "policies.read",
+      "policies.write"
+    ]
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000004",
+    "role": "Auditor",
+    "department": "Sales",
+    "branch": "HCM",
+    "permissions": [
+      "audit.read",
+      "audit.verify",
+      "finops.read"
+    ]
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000005",
+    "role": "Support",
+    "department": "Sales",
+    "branch": "HCM",
+    "permissions": [
+      "orders.read",
+      "orders.note",
+      "llm.chat"
+    ]
+  },
+  {
+    "user_id": "10000000-0000-4000-8000-000000000006",
+    "role": "Admin",
+    "department": "Sales",
+    "branch": "HCM",
+    "permissions": [
+      "approvals.read",
+      "approvals.decide",
+      "orders.refund",
+      "llm.chat"
+    ]
+  }
+]

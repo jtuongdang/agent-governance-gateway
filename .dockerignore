@@ -1,0 +1,12 @@
+**
+!Directory.Build.props
+!gateway-api/
+!gateway-api/src/
+!gateway-api/src/**/
+!gateway-api/src/**/*.cs
+!gateway-api/src/**/*.csproj
+!mock-downstream-api/
+!mock-downstream-api/*.cs
+!mock-downstream-api/*.csproj
+**/obj
+**/bin

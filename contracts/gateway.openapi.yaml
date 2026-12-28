@@ -1,0 +1,1027 @@
+openapi: 3.0.3
+info:
+  title: Agent Governance Gateway
+  version: 1.0.0
+servers:
+- url: http://127.0.0.1:57443
+paths:
+  /v1/traces:
+    post:
+      operationId: createTrace
+      security:
+      - Bearer: []
+        AgentKey: []
+      parameters:
+      - name: X-Agent-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/gateway/tools/execute:
+    post:
+      operationId: execute
+      security:
+      - Bearer: []
+        AgentKey: []
+      parameters:
+      - name: X-Agent-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - type: object
+                properties:
+                  tool_name:
+                    type: string
+                    enum:
+                    - orders.read
+                  args:
+                    type: object
+                    properties:
+                      order_id:
+                        type: string
+                        pattern: ^ORD-[0-9]{1,20}$
+                    additionalProperties: false
+                    required:
+                    - order_id
+                  ai_rationale:
+                    type: string
+                    maxLength: 1000
+                additionalProperties: false
+                required:
+                - tool_name
+                - args
+                - ai_rationale
+              - type: object
+                properties:
+                  tool_name:
+                    type: string
+                    enum:
+                    - orders.note
+                  args:
+                    type: object
+                    properties:
+                      order_id:
+                        type: string
+                        pattern: ^ORD-[0-9]{1,20}$
+                      text:
+                        type: string
+                        maxLength: 500
+                    additionalProperties: false
+                    required:
+                    - order_id
+                    - text
+                  ai_rationale:
+                    type: string
+                    maxLength: 1000
+                additionalProperties: false
+                required:
+                - tool_name
+                - args
+                - ai_rationale
+              - type: object
+                properties:
+                  tool_name:
+                    type: string
+                    enum:
+                    - orders.refund
+                  args:
+                    type: object
+                    properties:
+                      order_id:
+                        type: string
+                        pattern: ^ORD-[0-9]{1,20}$
+                      case_id:
+                        type: string
+                        format: uuid
+                      amount:
+                        type: integer
+                        minimum: 1
+                      currency:
+                        enum:
+                        - VND
+                        type: string
+                      reason_code:
+                        type: string
+                        enum:
+                        - RETURN
+                        - DUPLICATE
+                        - SERVICE_FAILURE
+                    additionalProperties: false
+                    required:
+                    - order_id
+                    - case_id
+                    - amount
+                    - currency
+                    - reason_code
+                  ai_rationale:
+                    type: string
+                    maxLength: 1000
+                additionalProperties: false
+                required:
+                - tool_name
+                - args
+                - ai_rationale
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '202':
+          description: Pending, poll Location
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/operations/{id}:
+    get:
+      operationId: poll
+      security:
+      - Bearer: []
+        AgentKey: []
+      parameters:
+      - name: X-Agent-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/approvals:
+    get:
+      operationId: inbox
+      security:
+      - Bearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: branch
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: trace_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: tool_name
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/approvals/{id}:
+    get:
+      operationId: ticket
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/approvals/{id}/approve:
+    post:
+      operationId: approve
+      security:
+      - Bearer: []
+      parameters:
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                expected_payload_hash:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              additionalProperties: false
+              required:
+              - reason
+              - expected_payload_hash
+      responses:
+        '202':
+          description: Pending, poll Location
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/approvals/{id}/reject:
+    post:
+      operationId: reject
+      security:
+      - Bearer: []
+      parameters:
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                expected_payload_hash:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+              additionalProperties: false
+              required:
+              - reason
+              - expected_payload_hash
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/policies:
+    get:
+      operationId: policies
+      security:
+      - Bearer: []
+      parameters:
+      - name: tool_name
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: createPolicy
+      security:
+      - Bearer: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                policy_id:
+                  type: string
+                name:
+                  type: string
+                tool_name:
+                  type: string
+                priority:
+                  type: integer
+                enabled:
+                  type: boolean
+                predicate:
+                  type: object
+                decision:
+                  type: string
+                risk_tier:
+                  type: string
+                change_reason:
+                  type: string
+              additionalProperties: false
+              required:
+              - policy_id
+              - name
+              - tool_name
+              - priority
+              - enabled
+              - predicate
+              - decision
+              - risk_tier
+              - change_reason
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/policies/{id}:
+    get:
+      operationId: getPolicy
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    put:
+      operationId: updatePolicy
+      security:
+      - Bearer: []
+      parameters:
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                policy_id:
+                  type: string
+                name:
+                  type: string
+                tool_name:
+                  type: string
+                priority:
+                  type: integer
+                enabled:
+                  type: boolean
+                predicate:
+                  type: object
+                decision:
+                  type: string
+                risk_tier:
+                  type: string
+                change_reason:
+                  type: string
+              additionalProperties: false
+              required:
+              - policy_id
+              - name
+              - tool_name
+              - priority
+              - enabled
+              - predicate
+              - decision
+              - risk_tier
+              - change_reason
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+    delete:
+      operationId: deletePolicy
+      security:
+      - Bearer: []
+      parameters:
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Change-Reason
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/audit/verify:
+    get:
+      operationId: verify
+      security:
+      - Bearer: []
+      parameters: []
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/audit/traces/{id}:
+    get:
+      operationId: trace
+      security:
+      - Bearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/finops/usage:
+    get:
+      operationId: spend
+      security:
+      - Bearer: []
+      parameters:
+      - name: day
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: agent_id
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: trace_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/gateway/llm/chat:
+    post:
+      operationId: chat
+      security:
+      - Bearer: []
+        AgentKey: []
+      parameters:
+      - name: X-Agent-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                task_tier:
+                  type: string
+                  enum:
+                  - reasoning
+                  - cheap_fast
+                max_output_tokens:
+                  type: integer
+                  minimum: 1
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                        enum:
+                        - assistant
+                        - user
+                      content:
+                        type: string
+                    additionalProperties: false
+                    required:
+                    - role
+                    - content
+              additionalProperties: false
+              required:
+              - task_tier
+              - max_output_tokens
+              - messages
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '202':
+          description: Pending, poll Location
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/gateway/llm/usage/{id}:
+    get:
+      operationId: usage
+      security:
+      - Bearer: []
+        AgentKey: []
+      parameters:
+      - name: X-Agent-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    AgentKey:
+      type: apiKey
+      in: header
+      name: X-Agent-Key
+  responses:
+    Error400:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            type: object
+    Error401:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema:
+            type: object
+    Error403:
+      description: Denied
+      content:
+        application/json:
+          schema:
+            type: object
+    Error404:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            type: object
+    Error409:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            type: object
+    Error412:
+      description: Stale version
+      content:
+        application/json:
+          schema:
+            type: object
+    Error429:
+      description: Guard blocked
+      content:
+        application/json:
+          schema:
+            type: object
+    Error503:
+      description: Unavailable
+      content:
+        application/json:
+          schema:
+            type: object

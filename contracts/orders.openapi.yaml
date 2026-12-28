@@ -1,0 +1,286 @@
+openapi: 3.0.3
+info:
+  title: Order and billing service
+  version: 1.0.0
+servers:
+- url: http://mock-downstream-api:8080
+paths:
+  /internal/orders/{id}:
+    get:
+      operationId: order
+      security:
+      - Bearer: []
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Branch
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Department
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: view
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: key
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /internal/orders/{id}/notes:
+    post:
+      operationId: note
+      security:
+      - Bearer: []
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Branch
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Department
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text:
+                  type: string
+                  maxLength: 500
+              additionalProperties: false
+              required:
+              - text
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /internal/orders/{id}/refund:
+    post:
+      operationId: refund
+      security:
+      - Bearer: []
+      parameters:
+      - name: X-Trace-Id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: X-Branch
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Department
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                case_id:
+                  type: string
+                  format: uuid
+                amount:
+                  type: integer
+                  minimum: 1
+                currency:
+                  enum:
+                  - VND
+                  type: string
+                reason_code:
+                  type: string
+                  enum:
+                  - RETURN
+                  - DUPLICATE
+                  - SERVICE_FAILURE
+              additionalProperties: false
+              required:
+              - case_id
+              - amount
+              - currency
+              - reason_code
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '412':
+          $ref: '#/components/responses/Error412'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Error400:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            type: object
+    Error401:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema:
+            type: object
+    Error403:
+      description: Denied
+      content:
+        application/json:
+          schema:
+            type: object
+    Error404:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            type: object
+    Error409:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            type: object
+    Error412:
+      description: Stale version
+      content:
+        application/json:
+          schema:
+            type: object
+    Error429:
+      description: Guard blocked
+      content:
+        application/json:
+          schema:
+            type: object
+    Error503:
+      description: Unavailable
+      content:
+        application/json:
+          schema:
+            type: object

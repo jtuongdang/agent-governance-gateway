@@ -1,0 +1,15 @@
+.local/
+.env
+.venv/
+**/bin/
+**/obj/
+node_modules/
+dist/
+test-results/
+playwright-report/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+*.pyc
+.DS_Store
+.ruff_cache/

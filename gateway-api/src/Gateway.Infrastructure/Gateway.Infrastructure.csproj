@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
+  <ProjectReference Include="../Gateway.Application/Gateway.Application.csproj"/>
+  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11"/>
+  <PackageReference Include="StackExchange.Redis" Version="2.8.31"/>
+  <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0"/>
+</ItemGroup></Project>

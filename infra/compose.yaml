@@ -1,0 +1,93 @@
+name: agg-lab
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${PG_SECRET:?run infra/setup.sh}
+      APP_SECRET: ${APP_SECRET:?}
+      MOCK_SECRET: ${MOCK_SECRET:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h localhost -U postgres -d governance"]
+      interval: 2s
+      retries: 40
+  redis:
+    image: redis:7
+    command: ["redis-server","--appendonly","yes","--requirepass","${REDIS_SECRET:?}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_SECRET}
+    ports: ["127.0.0.1:56379:6379"]
+    volumes: [cache:/data]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 2s
+      retries: 30
+  mock-downstream-api:
+    profiles: [app]
+    build: {context: .., dockerfile: mock-downstream-api/Dockerfile}
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DB: "Host=postgres;Database=business;Username=orders;Password=${MOCK_SECRET}"
+      SERVICE_PUBLIC: /config/service.pub
+    volumes:
+      - ../.local/service.pub:/config/service.pub:ro
+  init:
+    profiles: [app]
+    image: agg-lab-gateway
+    build: {context: .., dockerfile: gateway-api/Dockerfile}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      DB: "Host=postgres;Database=governance;Username=postgres;Password=${PG_SECRET}"
+      INIT_DB: "yes"
+      USERS_FILE: /config/users.json
+      REDIS: "redis:6379,password=${REDIS_SECRET}"
+      PEPPER: ${PEPPER}
+      AGENT_KEY: ${AGENT_KEY}
+      READ_KEY: ${READ_KEY}
+    volumes: [./users.json:/config/users.json:ro]
+  gateway-api:
+    profiles: [app]
+    image: agg-lab-gateway
+    pull_policy: never
+    depends_on:
+      init: {condition: service_completed_successfully}
+      mock-downstream-api: {condition: service_started}
+    ports: ["127.0.0.1:57443:8080"]
+    networks: [default,client]
+    environment:
+      DB: "Host=postgres;Database=governance;Username=gateway;Password=${APP_SECRET}"
+      REDIS: "redis:6379,password=${REDIS_SECRET}"
+      ORDERS_URL: http://mock-downstream-api:8080
+      SERVICE_PRIVATE: /config/service.pem
+      ISSUER_PUBLIC: /config/issuer.pub
+      LAB_DIR: /state
+      MAC_SECRET: ${MAC_SECRET}
+      PEPPER: ${PEPPER}
+      Logging__LogLevel__Default: Warning
+    volumes:
+      - ../.local/service.pem:/config/service.pem:ro
+      - ../.local/issuer.pub:/config/issuer.pub:ro
+      - ../.local/witness:/state
+  ops-console:
+    profiles: [app]
+    build: ../ops-console
+    depends_on: [gateway-api]
+    ports: ["127.0.0.1:5178:8080"]
+  agent-runtime:
+    profiles: [client]
+    build: ../agent-runtime
+    environment:
+      GATEWAY_URL: http://gateway-api:8080
+      AGENT_KEY: ${AGENT_KEY}
+      USER_JWT: ${USER_JWT:-}
+    networks: [client]
+networks:
+  client:
+volumes:
+  pg:
+  cache:

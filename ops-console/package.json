@@ -1,0 +1,6 @@
+{
+  "name":"agg-console","private":true,"type":"module","version":"0.1.0",
+  "scripts":{"dev":"vite","build":"tsc --noEmit && vite build","test:e2e":"playwright test"},
+  "dependencies":{"react":"^19.1.1","react-dom":"^19.1.1","lucide-react":"^0.540.0"},
+  "devDependencies":{"vite":"^7.3.0","typescript":"^5.9.2","@types/react":"^19","@types/react-dom":"^19","@playwright/test":"^1.55.0"}
+}
