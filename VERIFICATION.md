@@ -63,7 +63,7 @@ Nhà cung cấp AI bên ngoài và IdP của tổ chức chưa được nghiệm
 
 Các kịch bản Chrome kiểm tra ở kích thước 1440 × 900 và 390 × 844. Nội dung kiểm tra gồm giữ bản nháp khi chuyển tab, đóng tab, kéo khung bằng chuột, điều chỉnh bằng bàn phím, trợ giúp và mở thông báo trên màn hình nhỏ. Tùy chọn ghi nhớ chỉ lưu tên tài khoản.
 
-[Xem ảnh giao diện](README.md#giao-diện-sentinel) · [Phím tắt và thao tác](docs/OPERATIONS.md#làm-việc-với-các-tab)
+[Xem ảnh giao diện](README.vi.md#giao-diện-sentinel) · [Phím tắt và thao tác](docs/OPERATIONS.md#làm-việc-với-các-tab)
 
 ## Đo tải cục bộ
 
