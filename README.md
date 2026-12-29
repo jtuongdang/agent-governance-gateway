@@ -4,6 +4,31 @@ MVP cho phép agent đọc đơn, ghi chú và đề nghị hoàn tiền qua m�
 
 [Thiết kế Phase 0](PHASE-0-TDD.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml) · [Kiểm thử và giới hạn](VERIFICATION.md)
 
+## Giao diện Sentinel
+
+Bản xem trước giao diện desktop với dữ liệu giả lập. Trong hộp duyệt, người vận hành có thể đối chiếu số tiền đã thu, đã hoàn và số dư sau giao dịch trước khi ra quyết định.
+
+[![Hộp duyệt Sentinel với danh sách phiếu và chi tiết khoản hoàn cho đơn ORD-1002](docs/desktop/inbox.png)](docs/desktop/inbox.png)
+
+<details>
+<summary><strong>Xem thêm 9 ảnh giao diện</strong></summary>
+
+| Đăng nhập | Trang chủ |
+| :---: | :---: |
+| [![Đăng nhập bằng tài khoản và mã xác thực](docs/desktop/login.png)](docs/desktop/login.png) | [![Trang chủ và lối tắt theo vai trò](docs/desktop/home.png)](docs/desktop/home.png) |
+| **Chính sách** | **Danh tính và phân quyền** |
+| [![Ma trận chính sách và trình sửa điều kiện](docs/desktop/policies.png)](docs/desktop/policies.png) | [![Quyền sử dụng công cụ và ngân sách của agent](docs/desktop/directory.png)](docs/desktop/directory.png) |
+| **AI Playground** | **Danh mục công cụ** |
+| [![Đề xuất đọc đơn hàng và kết quả thực thi](docs/desktop/play.png)](docs/desktop/play.png) | [![Trạng thái và phiên bản công cụ](docs/desktop/registry.png)](docs/desktop/registry.png) |
+| **Trace và chi phí** | **Tổng quan vận hành** |
+| [![Lượt gọi mô hình và nhật ký sự kiện](docs/desktop/monitor.png)](docs/desktop/monitor.png) | [![Quyết định theo ngày, chi phí và thông báo](docs/dashboard.png)](docs/dashboard.png) |
+
+**Tổng quan trên điện thoại**
+
+<a href="docs/dashboard-mobile.png"><img src="docs/dashboard-mobile.png" width="300" alt="Báo cáo vận hành trên màn hình rộng 390 px"></a>
+
+</details>
+
 ## Chạy demo trên macOS ARM64
 
 Cần Docker Desktop đang chạy, Docker Compose v2, Python 3.11 trở lên và OpenSSL. Chạy lệnh từ thư mục gốc repo. Lần đầu cần mạng để tải image và package.
