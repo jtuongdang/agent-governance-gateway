@@ -1,16 +1,16 @@
-# Nghiệm thu Phase 6–10
+# Kiểm thử và nghiệm thu
 
-Bộ kiểm thử chạy trên macOS ARM64, SDK .NET 10.0.302, Node 24, Python 3.14, Docker Desktop, PostgreSQL 16, Redis 7 và Chrome. Mỗi phase được kiểm tra theo thứ tự trước khi mở rộng. Lệnh kiểm tra tích lũy là `TEST_OLLAMA=1 bash infra/check.sh` với Qwen 2.5 1.5B đã có trên Ollama. Bỏ biến TEST_OLLAMA trong CI để chạy không phụ thuộc mô hình trên máy.
+Bộ kiểm thử chạy trên macOS ARM64, SDK .NET 10.0.302, Node 24, Python 3.14, Docker Desktop, PostgreSQL 16, Redis 7 và Chrome. Các nhóm chức năng được kiểm tra tích lũy trước khi mở rộng. Lệnh kiểm tra tích lũy là `TEST_OLLAMA=1 bash infra/check.sh` với Qwen 2.5 1.5B đã có trên Ollama. Bỏ biến TEST_OLLAMA trong CI để chạy không phụ thuộc mô hình trên máy.
 
-| Mốc | Đã kiểm tra | Kết quả |
+| Nhóm chức năng | Đã kiểm tra | Kết quả |
 | --- | --- | --- |
-| 6 | Đăng nhập, mật khẩu sai, dùng lại TOTP, phiên sau khi thay quyền, chặn tự sửa quyền, kiểm phiên bản, thay khóa agent và dừng agent | Đạt trên API và Chrome. OIDC được kiểm tra thêm ở Phase 10 |
-| 7 | Đề xuất trong Playground, xác nhận lặp, chặn người khác dùng đề xuất, bật tắt công cụ, MCP stdio | Đạt. Qwen thực chạy cục bộ, đề xuất đúng orders.read. Luồng HTTPS qua Docker cũng trả EXECUTED |
-| 8 | Mô phỏng không lưu, cấp 1 chưa tạo job, người cũ không thể tự duyệt cấp 2, 10 quyết định cấp cuối cạnh tranh, khóa tự động và dừng thủ công | Đạt. ORD-1009 ghi đúng một khoản hoàn giả lập 1.100.000 ₫, còn 900.000 ₫ |
-| 9 | Đối chiếu tổng tiền và lượt gọi với PostgreSQL, lọc kỳ báo cáo, tải CSV, trạng thái đã đọc, kiểm khung nhìn 1440 và 390 px | Đạt. [Dashboard](docs/dashboard.png) và [màn hình nhỏ](docs/dashboard-mobile.png) |
-| 10 | OpenID Connect qua máy chủ định danh tạm dùng HTTPS, PKCE, chặn đăng nhập thiếu MFA, chặn token lab, Chat Completions qua HTTPS giả lập, kiểm tra che email và đề xuất sai mã đơn | Đạt với fixture cục bộ. Chưa nghiệm thu IdP hoặc nhà cung cấp bên ngoài |
-| 10 | HTTPS Docker Compose, cookie Secure/HttpOnly, đăng xuất, kiểm tra Prometheus scrape | Đạt bằng `bash infra/https.sh` và `python3 tests/https_gate.py` |
-| 10 | Sao lưu và khôi phục PostgreSQL bằng pg_dump và pg_restore vào DB mới, đối chiếu đầu sổ, số dòng nhật ký và số dư | Đạt với hai DB thử nghiệm |
+| Danh tính và phân quyền | Đăng nhập, mật khẩu sai, dùng lại TOTP, phiên sau khi thay quyền, chặn tự sửa quyền, kiểm phiên bản, thay khóa agent và dừng agent | Đạt trên API và Chrome. OIDC được kiểm tra trong nhóm xác thực và tích hợp AI |
+| Mô hình và công cụ | Đề xuất trong Playground, xác nhận lặp, chặn người khác dùng đề xuất, bật tắt công cụ, MCP stdio | Đạt. Qwen thực chạy cục bộ, đề xuất đúng orders.read. Luồng HTTPS qua Docker cũng trả EXECUTED |
+| Chính sách và phê duyệt | Mô phỏng không lưu, cấp 1 chưa tạo job, người cũ không thể tự duyệt cấp 2, 10 quyết định cấp cuối cạnh tranh, khóa tự động và dừng thủ công | Đạt. ORD-1009 ghi đúng một khoản hoàn giả lập 1.100.000 ₫, còn 900.000 ₫ |
+| Báo cáo vận hành | Đối chiếu tổng tiền và lượt gọi với PostgreSQL, lọc kỳ báo cáo, tải CSV, trạng thái đã đọc, kiểm khung nhìn 1440 và 390 px | Đạt. [Dashboard](docs/dashboard.png) và [màn hình nhỏ](docs/dashboard-mobile.png) |
+| Xác thực và tích hợp AI | OpenID Connect qua máy chủ định danh tạm dùng HTTPS, PKCE, chặn đăng nhập thiếu MFA, chặn token lab, Chat Completions qua HTTPS giả lập, kiểm tra che email và đề xuất sai mã đơn | Đạt với fixture cục bộ. Chưa nghiệm thu IdP hoặc nhà cung cấp bên ngoài |
+| Triển khai và giám sát | HTTPS Docker Compose, cookie Secure/HttpOnly, đăng xuất, kiểm tra Prometheus scrape | Đạt bằng `bash infra/https.sh` và `python3 tests/https_gate.py` |
+| Sao lưu và phục hồi | Sao lưu và khôi phục PostgreSQL bằng pg_dump và pg_restore vào DB mới, đối chiếu đầu sổ, số dòng nhật ký và số dư | Đạt với hai DB thử nghiệm |
 
 **Kết quả hồi quy** gồm 13/13 unit test, 7/7 kịch bản Chrome, bộ kiểm thử HTTP, luồng Python, khởi động lại worker, chống thực thi trùng, kiểm tra sổ và giới hạn chi phí. Cả ba hợp đồng OpenAPI được kiểm tra cú pháp bằng openapi-spec-validator. Build .NET không phát sinh cảnh báo hay lỗi. npm audit và dotnet list package --vulnerable --include-transitive không báo gói bị ảnh hưởng ở lần tra cứu này.
 
@@ -18,13 +18,13 @@ Bộ kiểm thử chạy trên macOS ARM64, SDK .NET 10.0.302, Node 24, Python 3
 
 **Tải ngắn trên máy local** gồm 150 lượt đọc có xác thực, 15 luồng, xen kẽ overview và notifications. Một lần đo đủ 150/150 phản hồi thành công, p50 13,1 ms, p95 21,4 ms và khoảng 1.032 yêu cầu mỗi giây. Phép đo dùng dữ liệu nhỏ và API local trực tiếp. Chưa đo tải ghi kéo dài, thông lượng hoàn tiền hoặc thời gian đáp ứng của AI ở quy mô production.
 
-**Giới hạn** gồm một tổ chức, tài khoản và đơn hàng thử nghiệm, vai trò cố định, ba công cụ nghiệp vụ, phát hiện bất thường theo ngưỡng, cảnh báo trong giao diện, giao tiếp nội bộ chưa có mTLS và mốc đối chứng vẫn cùng miền quản trị. Chưa triển khai lên máy chủ bên ngoài, chưa chạy workflow trên GitHub Actions hoặc thử nghiệm thanh toán thật. Xem [hướng dẫn vận hành](docs/OPERATIONS.md).
+**Giới hạn** gồm một tổ chức, tài khoản và đơn hàng thử nghiệm, vai trò cố định, ba công cụ nghiệp vụ, phát hiện bất thường theo ngưỡng, cảnh báo trong giao diện, giao tiếp nội bộ chưa có mTLS và mốc đối chứng vẫn cùng miền quản trị. Chưa triển khai lên máy chủ bên ngoài, chưa nghiệm thu thành công workflow trên GitHub Actions hoặc thử nghiệm thanh toán thật. Xem [hướng dẫn vận hành](docs/OPERATIONS.md).
 
 ---
 
-## Biên bản gốc Phase 1–5
+## Kết quả kiểm thử bản MVP
 
-Các ghi nhận dưới đây mô tả phiên bản cũ. Đối với đăng nhập, runtime, công cụ, mô hình và kiểm thử hiện hành, xem phần Phase 6–10 ở trên.
+Các ghi nhận dưới đây mô tả phiên bản cũ. Đối với đăng nhập, runtime, công cụ, mô hình và kiểm thử hiện hành, xem bảng nghiệm thu hiện hành ở trên.
 
 Chạy trên macOS ARM64, Docker Desktop, PostgreSQL 16, Redis 7, .NET SDK 8.0.416, Node 24 và Python 3.14. Lệnh kiểm tra đầy đủ là `bash infra/check.sh`. Tất cả bài thử sử dụng dữ liệu và giá giả lập.
 
@@ -51,7 +51,7 @@ Chạy trên macOS ARM64, Docker Desktop, PostgreSQL 16, Redis 7, .NET SDK 8.0.4
 - [Ma trận chính sách](docs/policies.png)
 - [Trace và chi phí](docs/monitor.png)
 
-### Khác biệt so với thiết kế đích tại Phase 5
+### Phạm vi và giới hạn của bản MVP
 
 - MVP dùng một issuer thử nghiệm, một tổ chức và một worker trên mỗi tiến trình API. MFA mô phỏng bằng claim khi phát token lab. HTTP chỉ dùng trong lab và trên loopback. Chưa tích hợp IdP, mTLS, HSM, kho khóa ngoài hoặc thanh toán thật.
 - MediatR xử lý tạo trace và lệnh thực thi. Các route quản trị gọi service trực tiếp. EF Core tạo schema ban đầu và cài trigger PostgreSQL qua bước init. Chưa có bộ migration nâng cấp giữa các phiên bản. Agent giữ danh sách tool trên cột mảng. Dữ liệu JSON đã đóng băng lưu dạng text canonical rồi băm UTF-8, hash lưu dạng hex. Tên và phân bổ file có khác cây dự kiến.

@@ -2,9 +2,9 @@
 
 Gateway kiểm soát thao tác của AI Agent trên đơn hàng VND giả lập. Sentinel cung cấp tài khoản TOTP hoặc SSO, phân quyền, Playground, xét duyệt một hoặc hai cấp, kiểm toán và theo dõi chi phí. Đây là môi trường thử nghiệm một tổ chức.
 
-[Giao diện Sentinel](docs/OPERATIONS.md#làm-việc-với-các-tab) · [Hướng dẫn Phase 6–10](docs/OPERATIONS.md) · [API Console](contracts/console.openapi.yaml) · [Kết quả kiểm thử](VERIFICATION.md)
+[Giao diện Sentinel](docs/OPERATIONS.md#làm-việc-với-các-tab) · [Hướng dẫn vận hành](docs/OPERATIONS.md) · [API Console](contracts/console.openapi.yaml) · [Kết quả kiểm thử](VERIFICATION.md)
 
-[Thiết kế Phase 0](PHASE-0-TDD.md) · [Sơ đồ UML và ERD đến Phase 5](docs/UML/README.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml)
+[Kiến trúc hệ thống](ARCHITECTURE.md) · [Sơ đồ UML và ERD](docs/UML/README.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml)
 
 ## Giao diện Sentinel
 
@@ -88,7 +88,7 @@ Ngoài các công cụ trên, cần SDK .NET 10.0.x, Node 22.12+ hoặc 24, npm,
 bash infra/check.sh
 ```
 
-Để chạy riêng từng mốc trong quá trình phát triển, dùng `bash infra/setup.sh`, `dotnet build Gateway.sln` và `python3 tests/check.py 3`. Thay 3 bằng 1–10 để chạy tích lũy. Từ Phase 5 cần `npm --prefix ops-console ci`, từ Phase 7 cần môi trường Python MCP do `infra/check.sh` thiết lập. Dùng `TEST_OLLAMA=1 bash infra/check.sh` để kiểm thử thêm Qwen 2.5 1.5B đã tải vào Ollama local. Sau đó chạy `bash infra/down.sh`.
+Để chạy riêng từng mốc trong quá trình phát triển, dùng `bash infra/setup.sh`, `dotnet build Gateway.sln` và `python3 tests/check.py 3`. Thay 3 bằng 1–10 để chạy tích lũy. Bộ kiểm thử giao diện cần `npm --prefix ops-console ci`, kiểm thử MCP cần môi trường Python MCP do `infra/check.sh` thiết lập. Dùng `TEST_OLLAMA=1 bash infra/check.sh` để kiểm thử thêm Qwen 2.5 1.5B đã tải vào Ollama local. Sau đó chạy `bash infra/down.sh`.
 
 ## Điểm vào mã nguồn
 
@@ -107,6 +107,6 @@ Gateway công bố trên `127.0.0.1:57443`, health tại `/health`. Mock chỉ n
 
 ## LLM và chi phí
 
-Mặc định MockProvider phân tích câu lệnh theo mẫu, phản hồi có tool_calls. Giá giả lập theo Phase 0. Không gọi CLI của bên thứ ba và không cần tài khoản trả phí. Dùng `--tier reasoning` để chọn tier thứ hai.
+Mặc định MockProvider phân tích câu lệnh theo mẫu, phản hồi có tool_calls. Giá giả lập được mô tả trong [thiết kế kỹ thuật](ARCHITECTURE.md). Không gọi CLI của bên thứ ba và không cần tài khoản trả phí. Dùng `--tier reasoning` để chọn tier thứ hai.
 
 Dùng backend `ollama` hoặc `compatible` theo [hướng dẫn cấu hình](docs/OPERATIONS.md). HttpProvider dành cho adapter HTTPS riêng của tổ chức. Khi cấu hình thủ công `LLM_ENDPOINT` và `LLM_SECRET` cho tiến trình Gateway, adapter phải nhận `messages, model, input_bound, output_limit` và Idempotency-Key, trả `message, input, output, requestId`. Provider phải bảo đảm hạn mức token, ánh xạ model và giá đã chốt trong code. Không trỏ trực tiếp đến API bất kỳ. Adapter này chưa được nghiệm thu với nhà cung cấp bên ngoài.

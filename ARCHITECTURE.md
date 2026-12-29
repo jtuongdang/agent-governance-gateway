@@ -1,7 +1,7 @@
 # AI Agent Governance Gateway — Technical Design Document
 
-**Phase 0 · Bản thiết kế 1.0 · Chờ quyết định triển khai**  
-Phạm vi là một tổ chức có nhiều chi nhánh, một nguồn danh tính, một vùng ghi dữ liệu, một loại tiền hoàn (VND). Các giá trị hạn mức, thời gian và vai trò dưới đây là đề xuất để kiểm thử MVP. Mọi lệnh kiểm thử ở phần 7 dành cho các pha sau. Tài liệu này chưa xác nhận hệ thống đã chạy.
+**Thiết kế kỹ thuật ban đầu · Phiên bản 1.0**
+Phạm vi là một tổ chức có nhiều chi nhánh, một nguồn danh tính, một vùng ghi dữ liệu, một loại tiền hoàn (VND). Các giá trị hạn mức, thời gian và vai trò dưới đây là đề xuất để kiểm thử MVP. Phần 7 lưu kế hoạch triển khai và tiêu chí nghiệm thu ban đầu. Xem [hướng dẫn vận hành](docs/OPERATIONS.md) và [kết quả kiểm thử](VERIFICATION.md) để đối chiếu với bản hiện hành.
 
 ## 1. System Architecture & Flows
 
@@ -166,11 +166,11 @@ Người duyệt quyết định trên đúng snapshot đã xem. Gateway tự g�
 
 ## 2. Monorepo Structure
 
-Cây đích sau Phase 5. Mỗi đường dẫn dưới đây là thiết kế dự kiến. File cấu hình cục bộ có bí mật, thư mục build và dependency cache nằm ngoài Git.
+Cấu trúc mã nguồn dự kiến của bản MVP. Mỗi đường dẫn dưới đây là thiết kế dự kiến. File cấu hình cục bộ có bí mật, thư mục build và dependency cache nằm ngoài Git.
 
 ```text
 agent-governance-gateway/
-├── PHASE-0-TDD.md
+├── ARCHITECTURE.md
 ├── README.md
 ├── .gitignore
 ├── Gateway.sln
@@ -871,11 +871,11 @@ Thanh tra cứu ngày UTC, agent, trace ID, trạng thái usage. Một dòng t�
 
 Trạng thái rỗng phân biệt chưa chọn trace, không có dữ liệu và thiếu quyền. Khi API lỗi giữ dữ liệu cũ kèm giờ đồng bộ và nhãn stale. Không coi null actual là 0. UNKNOWN và RECONCILING có nhãn riêng. Cho phép copy mã phục vụ điều tra, không có thao tác sửa ledger, xóa usage hoặc tự hoàn tiền.
 
-## 7. 5-Phase Overnight Build Plan
+## 7. Kế hoạch triển khai và tiêu chí nghiệm thu
 
-Mỗi pha có một điều kiện qua cửa cụ thể. Nếu kiểm thử không đạt, sửa ngay pha đó. Các lệnh dưới đây là hợp đồng kiểm thử dự kiến cho repo sau khi tạo file. Dùng PostgreSQL và Redis thật trên database/namespace dành riêng cho test, provider giả và đồng hồ thử nghiệm có thể điều khiển. Test phá dữ liệu chỉ chạy trên database tạm. `TestHost.cs` tự seed, cấp JWT thử nghiệm và khởi động service cần thiết. Không phụ thuộc tài khoản cloud.
+Mỗi nhóm chức năng có tiêu chí nghiệm thu riêng. Các lỗi kiểm thử phải được xử lý trước khi mở rộng chức năng. Các lệnh dưới đây là hợp đồng kiểm thử dự kiến cho repo sau khi tạo file. Dùng PostgreSQL và Redis thật trên database/namespace dành riêng cho test, provider giả và đồng hồ thử nghiệm có thể điều khiển. Test phá dữ liệu chỉ chạy trên database tạm. `TestHost.cs` tự seed, cấp JWT thử nghiệm và khởi động service cần thiết. Không phụ thuộc tài khoản cloud.
 
-### Phase 1 — Khung hệ thống, danh tính kép và giao dịch nền
+### 7.1. Khung hệ thống, danh tính kép và giao dịch nền
 
 **Tạo file**. README.md, .gitignore, Gateway.sln, infra/compose.yaml, infra/.env.example, infra/postgres/init.sql, infra/redis/redis.conf, infra/dev/issue-token.sh. Khởi tạo các csproj và Dockerfile của Gateway, Program.cs, DualIdentity.cs, Delegation.cs, AuthorizationBehavior.cs, IStore.cs, IIntegrity.cs, AgentAuthenticator.cs, EnvelopeMac.cs, CanonicalJson.cs, CreateTrace.cs, Tools.cs, GatewayDbContext.cs, EntityMappings.cs, Seed.cs, migration ban đầu, LedgerEntry.cs, LedgerWriter.cs, Guards.cs, IGuards.cs, TestHost.cs, FoundationTests.cs và contracts/fixtures/canonical.json. Tạo gateway.openapi.yaml cho trace và health. Dùng prefix theo cây ở phần 2.
 
@@ -890,9 +890,9 @@ dotnet test Gateway.sln --filter "FullyQualifiedName~FoundationTests"
 
 **Qua cửa**. Trace hợp lệ trả 201. Thiếu một danh tính, sai audience, chữ ký, agent bị khóa, token ghép agent khác đều bị chặn. 101 lần tạo trace trong ngày có đúng 100 thành công với limit mẫu. Rollback không đứt seq. API role không thể sửa ledger. Hash mẫu ở phần 4 chính xác tới từng byte.
 
-### Phase 2 — Công cụ, policy và mock nghiệp vụ
+### 7.2. Công cụ, policy và mock nghiệp vụ
 
-**Tạo file**. contracts/orders.openapi.yaml, fixtures/policies.json, fixtures/orders.json, toàn bộ mock-downstream-api, Predicate.cs, RiskEngine.cs, RefundRules.cs, Operation.cs, IOrders.cs, OrdersClient.cs, ExecuteTool.cs, GetOperation.cs, Dispatch.cs, JobStore.cs, DispatchWorker.cs, ManagePolicies.cs, Policies.cs, loop.lua, RiskTests.cs, ToolTests.cs. Bổ sung hợp đồng tool/policy, migration và fixture. Đăng ký mock trong Compose. Cho đến khi Phase 3 hoàn thành, trường hợp cần duyệt phải dừng an toàn ở 503 APPROVAL_UNAVAILABLE trong môi trường dev, không tạo lệnh hoàn tự động.
+**Tạo file**. contracts/orders.openapi.yaml, fixtures/policies.json, fixtures/orders.json, toàn bộ mock-downstream-api, Predicate.cs, RiskEngine.cs, RefundRules.cs, Operation.cs, IOrders.cs, OrdersClient.cs, ExecuteTool.cs, GetOperation.cs, Dispatch.cs, JobStore.cs, DispatchWorker.cs, ManagePolicies.cs, Policies.cs, loop.lua, RiskTests.cs, ToolTests.cs. Bổ sung hợp đồng tool/policy, migration và fixture. Đăng ký mock trong Compose. Cho đến khi cơ chế phê duyệt độc lập hoàn thành, trường hợp cần duyệt phải dừng an toàn ở 503 APPROVAL_UNAVAILABLE trong môi trường dev, không tạo lệnh hoàn tự động.
 
 ```sh
 docker compose -f infra/compose.yaml up -d --build --wait mock-downstream-api
@@ -901,9 +901,9 @@ dotnet test Gateway.sln --filter "FullyQualifiedName~RiskTests|FullyQualifiedNam
 
 **Qua cửa**. GET read và POST note trả kết quả đúng. Gửi 50 request note cùng khóa chỉ có 1 note. Đổi payload giữ khóa trả 409. Thiếu scope, sai chi nhánh, field giả user_id, default deny và rule DENY ưu tiên cao không tạo mutation. Kiểm 499.999, 500.000, 500.001, 1.000.000 và 1.000.001 với số dư đủ. Kiểm DSL sai kiểu, rule trùng priority, sửa đồng thời bằng ETag cũ và xóa rule cuối. Lượt lặp thứ 4 bị chặn.
 
-### Phase 3 — Duyệt độc lập, thi hành và phục hồi
+### 7.3. Duyệt độc lập, thi hành và phục hồi
 
-**Tạo file**. Ticket.cs, DecideTicket.cs, ExpireTickets.cs, QueryTickets.cs, Approvals.cs, ExpiryWorker.cs, Reconcile.cs, lock.lua, ApprovalTests.cs. Mở rộng DispatchWorker.cs, OrdersClient.cs, ApplyOperation.cs, EnvelopeMac.cs và OpenAPI. Thêm fault injection chỉ trong TestHost tại các điểm trước/sau commit và sau khi mock ghi sổ. Thay chặn tạm ở Phase 2 bằng ticket bền vững.
+**Tạo file**. Ticket.cs, DecideTicket.cs, ExpireTickets.cs, QueryTickets.cs, Approvals.cs, ExpiryWorker.cs, Reconcile.cs, lock.lua, ApprovalTests.cs. Mở rộng DispatchWorker.cs, OrdersClient.cs, ApplyOperation.cs, EnvelopeMac.cs và OpenAPI. Thêm fault injection chỉ trong TestHost tại các điểm trước/sau commit và sau khi mock ghi sổ. Thay cơ chế chặn tạm của công cụ bằng phiếu duyệt được lưu bền vững.
 
 ```sh
 dotnet test Gateway.sln --filter "FullyQualifiedName~ApprovalTests"
@@ -922,7 +922,7 @@ dotnet test Gateway.sln --filter "FullyQualifiedName~ApprovalTests"
 | Cùng case, khác khóa client và trace | Tối đa một refund dù gửi lại với version đơn mới |
 | Tạm mất kết nối dịch vụ đối soát | EXECUTING đến khi có bằng chứng. Không báo FAILED giả |
 
-### Phase 4 — Xác minh ledger, router và FinOps
+### 7.4. Xác minh ledger, router và FinOps
 
 **Tạo file**. VerifyLedger.cs, GetTrace.cs, Audit.cs, CheckpointStore.cs, CheckpointWorker.cs, Cost.cs, Chat.cs, GetSpend.cs, ILlmProvider.cs, Router.cs, MockProvider.cs, HttpProvider.cs, Llm.cs, SettlementWorker.cs, budget.lua và LedgerBudgetTests.cs. Mở rộng Compose cho kho đối chứng lab tách quyền và hợp đồng audit/chat. Adapter thật tắt mặc định, kiểm hợp đồng bằng HTTP stub.
 
@@ -932,7 +932,7 @@ dotnet test Gateway.sln --filter "FullyQualifiedName~LedgerBudgetTests"
 
 **Qua cửa**. 100 writer đồng thời không tạo fork hoặc gap, bao gồm rollback cố ý. Sửa cột, sửa bytes, xóa giữa, xóa cuối, rollback cả head về trước checkpoint đều phát hiện được. Phần đuôi chưa có chứng thực trả PARTIAL. Kho ngoài lỗi trả 503 khi bắt buộc. Kiểm chat đồng thời sát trần ngày và trace, đúng trần, qua nửa đêm UTC, restart Redis, crash sau Lua trước commit, cùng khóa lặp 20 lần, timeout sau SENT và quyết toán hai lần. Assert tổng settled + held không vượt hạn mức trong mô hình giá đã cam kết, số lần gọi provider đúng bằng số lệnh được gửi, UNKNOWN không giải phóng sớm.
 
-### Phase 5 — Runtime Python, console và nghiệm thu xuyên hệ thống
+### 7.5. Runtime Python, console và nghiệm thu xuyên hệ thống
 
 **Tạo file**. Toàn bộ agent-runtime và ops-console ở phần 2, tests/conftest.py, tests/test_business_e2e.py. Hoàn thiện hai OpenAPI, README, Compose, healthcheck, seed và các bước dựng môi trường từ checkout sạch. Cấu hình pyproject.toml có extra test cho pytest và HTTP client. npm script `test:e2e` chạy Playwright trên console trong Compose. Fixture tự tạo người yêu cầu, người duyệt, auditor và agent không có refund scope.
 
@@ -972,6 +972,6 @@ Sau mỗi bài ghi tiền, so sánh `paid_amount - refunded_amount` với số d
 | Ledger toàn cục và đối chứng định kỳ | Dễ kiểm thứ tự, phát hiện sửa lịch sử đã chứng thực | Điểm nóng khi ghi và khoảng trống trước checkpoint tiếp theo |
 | Polling, một người duyệt độc lập, provider giả | Dễ tái hiện lỗi và kiểm thử trong đêm | Chưa có thông báo đẩy, ủy quyền nhiều cấp, xác nhận thanh toán hoặc hóa đơn nhà cung cấp thật |
 
-Trước khi xử lý tiền thật cần nguồn hồ sơ và quyền hiện hành đáng tin cậy, hệ thống thanh toán hỗ trợ idempotency và tra biên nhận, kho khóa và đối chứng tách quyền, runtime còn hỗ trợ, kiểm thử tải và phục hồi sau mất dữ liệu. Phải chốt thời gian lưu PII, ngưỡng duyệt và quy trình xử lý ngoại lệ với chủ nghiệp vụ. Qua năm pha chỉ chứng minh các bất biến trong phạm vi mock đã kiểm thử.
+Trước khi xử lý tiền thật cần nguồn hồ sơ và quyền hiện hành đáng tin cậy, hệ thống thanh toán hỗ trợ idempotency và tra biên nhận, kho khóa và đối chứng tách quyền, runtime còn hỗ trợ, kiểm thử tải và phục hồi sau mất dữ liệu. Phải chốt thời gian lưu PII, ngưỡng duyệt và quy trình xử lý ngoại lệ với chủ nghiệp vụ. Các kết quả nghiệm thu chỉ chứng minh các bất biến trong phạm vi mock đã kiểm thử.
 
-**Dừng tại Phase 0. Chờ lệnh `GO PHASE 1`.**
+Xem [kết quả kiểm thử](VERIFICATION.md) để biết các tiêu chí đã được kiểm chứng và giới hạn còn lại.

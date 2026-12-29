@@ -53,4 +53,4 @@ Trong ERD quản trị, `execution_results.ticket_id` là khóa ngoại cho phé
 
 ## Đối chiếu với dự án
 
-[Thiết kế Phase 0](../../PHASE-0-TDD.md) · [Hợp đồng API](../../contracts/gateway.openapi.yaml) · [Mô hình miền](../../gateway-api/src/Gateway.Domain/) · [Xử lý và lưu trữ](../../gateway-api/src/Gateway.Infrastructure/) · [Dịch vụ đơn hàng](../../mock-downstream-api/Program.cs)
+[Kiến trúc hệ thống](../../ARCHITECTURE.md) · [Hợp đồng API](../../contracts/gateway.openapi.yaml) · [Mô hình miền](../../gateway-api/src/Gateway.Domain/) · [Xử lý và lưu trữ](../../gateway-api/src/Gateway.Infrastructure/) · [Dịch vụ đơn hàng](../../mock-downstream-api/Program.cs)

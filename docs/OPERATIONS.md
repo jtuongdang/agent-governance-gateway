@@ -1,4 +1,4 @@
-# Sentinel · Vận hành từ Phase 6
+# Sentinel · Hướng dẫn vận hành
 
 ## Tài khoản và phiên
 

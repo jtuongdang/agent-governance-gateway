@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Sentinel Console · Phase 6–10
+  title: Sentinel Console API
   version: 2.0.0
   description: Use cookie and X-Sentinel together. Lab tokens are disabled by SSO_ONLY=yes.
 servers:
