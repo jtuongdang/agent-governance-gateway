@@ -1,145 +1,156 @@
-# Sentinel · AI Agent Governance Gateway
+English | [Tiếng Việt](README.vi.md)
 
-Sentinel kiểm soát các thao tác do AI agent đề xuất trên đơn hàng. Gateway xác thực người dùng và agent, đánh giá chính sách, yêu cầu phê duyệt khi cần và lưu nhật ký thực thi. Giao diện quản trị cung cấp công cụ xét duyệt, quản lý quyền và theo dõi chi phí mô hình.
+[Operations guide](docs/OPERATIONS.md) · [Architecture](ARCHITECTURE.md) · [UML and ERD](docs/UML/README.md) · [Verification](VERIFICATION.md)
 
-Dự án dùng đơn hàng, hồ sơ hoàn tiền và dịch vụ thanh toán giả lập trong phạm vi một tổ chức. Các khoản hoàn được tính bằng VND.
+# Sentinel
 
-[Hướng dẫn vận hành](docs/OPERATIONS.md) · [Kiến trúc](ARCHITECTURE.md) · [Sơ đồ UML và ERD](docs/UML/README.md) · [Kết quả kiểm thử](VERIFICATION.md)
+> **Let AI agents propose. Let people approve.** A gateway that checks identity, policy and approval before an agent's action runs, and keeps a tamper-evident log of what happened.
 
-## Chức năng
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20NC%201.0.0-yellow.svg)](LICENSE)
+![.NET 10](https://img.shields.io/badge/.NET-10-512bd4)
+![React](https://img.shields.io/badge/React-TypeScript-3178c6)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791)
+![MCP](https://img.shields.io/badge/MCP-stdio-d97757)
+![Status: demo](https://img.shields.io/badge/Status-demo-lightgrey)
 
-| Nhóm | Chức năng hiện có |
-| --- | --- |
-| Danh tính | Tài khoản có mật khẩu và TOTP, đăng nhập OIDC, quyền theo vai trò và chi nhánh |
-| Công cụ nghiệp vụ | Đọc đơn hàng, thêm ghi chú, đề nghị hoàn tiền |
-| Chính sách | Điều kiện theo thuộc tính, thứ tự ưu tiên, mô phỏng bản nháp, kiểm tra phiên bản khi ghi |
-| Phê duyệt | Một hoặc hai cấp theo ngưỡng hoàn cộng dồn, kiểm tra người duyệt và nội dung đã duyệt |
-| Thực thi | Công việc lưu trong PostgreSQL, chống ghi trùng, tra biên nhận sau khi mất phản hồi |
-| Giám sát | Truy vết sự kiện, kiểm tra chuỗi nhật ký, hạn mức chi phí, báo cáo và xuất CSV |
-| Tích hợp | Python CLI, MCP qua stdio, Ollama và API Chat Completions tương thích |
+![Approval inbox showing a refund request for order ORD-1002](docs/desktop/inbox.png)
 
-## Giao diện Sentinel
+---
 
-Giao diện React tổ chức theo cửa sổ công việc, với thanh công cụ, tab và bảng dữ liệu. Ảnh dưới đây chụp từ Chrome bằng dữ liệu thử nghiệm.
+## Overview
 
-[![Hộp duyệt Sentinel với danh sách phiếu và chi tiết khoản hoàn cho đơn ORD-1002](docs/desktop/inbox.png)](docs/desktop/inbox.png)
+Sentinel sits between AI agents and the tools they want to use. The demo scenario is a shop's order desk: agents can read orders, add notes and request refunds. Small refunds go through on their own. Larger ones wait for a person.
 
-<details>
-<summary><strong>Xem thêm 9 ảnh giao diện</strong></summary>
+```
+Agent: "Refund ORD-1002 300000"
+  → Gateway checks the agent key, the user and the branch
+  → Policy: 250,000 ₫ already refunded + 300,000 ₫ = 550,000 ₫, over the limit
+  → Ticket lands in the approval inbox
+  → A finance approver signs off, the refund runs once, the agent gets the receipt
+```
 
-| Đăng nhập | Trang chủ |
+Orders, refunds and payments are simulated. The screens are in Vietnamese.
+
+---
+
+## Showcase
+
+| Policy editor | Agent permissions |
 | :---: | :---: |
-| [![Đăng nhập bằng tài khoản và mã xác thực](docs/desktop/login.png)](docs/desktop/login.png) | [![Trang chủ và lối tắt theo vai trò](docs/desktop/home.png)](docs/desktop/home.png) |
-| **Chính sách** | **Danh tính và phân quyền** |
-| [![Ma trận chính sách và trình sửa điều kiện](docs/desktop/policies.png)](docs/desktop/policies.png) | [![Quyền sử dụng công cụ và ngân sách của agent](docs/desktop/directory.png)](docs/desktop/directory.png) |
-| **AI Playground** | **Danh mục công cụ** |
-| [![Đề xuất đọc đơn hàng và kết quả thực thi](docs/desktop/play.png)](docs/desktop/play.png) | [![Trạng thái và phiên bản công cụ](docs/desktop/registry.png)](docs/desktop/registry.png) |
-| **Trace và chi phí** | **Tổng quan vận hành** |
-| [![Lượt gọi mô hình và nhật ký sự kiện](docs/desktop/monitor.png)](docs/desktop/monitor.png) | [![Quyết định theo ngày, chi phí và thông báo](docs/dashboard.png)](docs/dashboard.png) |
+| ![Policy matrix and condition editor](docs/desktop/policies.png) | ![Agent tool permissions and budgets](docs/desktop/directory.png) |
+| **AI Playground** | **Tool registry** |
+| ![A proposed order lookup and its result](docs/desktop/play.png) | ![Tool status and versions](docs/desktop/registry.png) |
+| **Traces and cost** | **Operations overview** |
+| ![Model calls and event log](docs/desktop/monitor.png) | ![Daily decisions, cost and notifications](docs/dashboard.png) |
 
-**Tổng quan trên điện thoại**
+---
 
-<a href="docs/dashboard-mobile.png"><img src="docs/dashboard-mobile.png" width="300" alt="Báo cáo vận hành trên màn hình rộng 390 px"></a>
+## Features
 
-</details>
+- **Approval by amount**: refunds are judged on the running total for the order, so splitting one large refund into small ones does not get around the rule
+- **Separation of duties**: you cannot approve your own request, and the first approver cannot also give the second approval
+- **No double payment**: if a response is lost, a retry finds the existing receipt instead of paying again
+- **Hash-chained audit log**: editing an event, or deleting one from the middle, is detected
+- **Policy simulation**: try a draft policy before publishing it
+- **Cost limits** per day and per trace for model calls
+- **Sign-in** with password and TOTP, or through OIDC, with roles and branches
+- **Agent access** through a Python CLI or MCP over stdio
+- **Model choice**: a built-in mock by default, local Ollama, or any compatible Chat Completions API
 
-## Khởi chạy
+### Refund rules
 
-Cần Docker Desktop hoặc Docker Engine có Compose từ 2.24.4, Python từ 3.11 và OpenSSL. Chạy các lệnh từ thư mục gốc. Lần đầu khởi động cần kết nối mạng để tải image và package.
+| Total refunded on the order | What happens |
+| --- | --- |
+| Up to 500,000 ₫ | Runs without approval |
+| Above 500,000 ₫ | One approver |
+| Above 1,000,000 ₫ | Two different approvers |
 
-### HTTPS
+---
+
+## Installation
+
+You need Docker with Compose 2.24.4 or later, Python 3.11 or later, and OpenSSL. The first start downloads images and packages.
 
 ```sh
+git clone https://github.com/jtuongdang/agent-governance-gateway.git
+cd agent-governance-gateway
 bash infra/https.sh
 ```
 
-Mở [Sentinel](https://localhost:8443). Chứng chỉ tự ký được tạo cho localhost nên trình duyệt có thể yêu cầu xác nhận chứng chỉ.
+Open <https://localhost:8443>. The certificate is self-signed, so your browser will ask you to confirm it.
 
-Tài khoản và thông tin đăng ký TOTP nằm trong `.local/enrollment.json`. Chọn bản ghi của tài khoản cần dùng, thêm `seed` vào ứng dụng xác thực rồi đăng nhập bằng tên tài khoản, mật khẩu và mã sáu chữ số. Tệp cấp phát chứa thông tin bí mật, chỉ dùng trên máy cài đặt. Xem [quản lý tài khoản](docs/OPERATIONS.md#tài-khoản-và-phiên).
+Your accounts are created in `.local/enrollment.json`. Add an account's `seed` to an authenticator app, then sign in with its username, password and six-digit code. Keep that file private.
 
-Dừng dịch vụ, giữ nguyên dữ liệu và khóa cấu hình bằng lệnh sau.
+Stop the services and keep your data:
 
 ```sh
 bash infra/https.sh down
 ```
 
-### HTTP trên máy phát triển
+---
+
+## Usage
+
+For development, start the HTTP version. It uses separate data from the HTTPS one.
 
 ```sh
 bash infra/up.sh
 ```
 
-Mở [Sentinel](http://127.0.0.1:5178). Gateway lắng nghe tại `http://127.0.0.1:57443`. Bản HTTP và HTTPS dùng volume dữ liệu riêng.
-
-Để thử yêu cầu từ agent, chạy từng lệnh trong terminal.
+Then act as an agent:
 
 ```sh
 bash infra/agent.sh 'Read ORD-1001'
-bash infra/agent.sh 'ORD-1001 note: Đã nhận hàng trả'
+bash infra/agent.sh 'ORD-1001 note: Customer returned the item'
 bash infra/agent.sh 'Refund ORD-1002 300000 cd710278-72e8-4241-a502-4ef5a261b802' --wait 180
 ```
 
-Lệnh hoàn tiền chờ người vận hành xử lý tối đa 180 giây. Với dữ liệu khởi tạo, ORD-1002 đã hoàn 250.000 ₫. Khoản đề nghị mới 300.000 ₫ làm tổng hoàn đạt 550.000 ₫ và cần phê duyệt.
+The refund waits up to 180 seconds for a decision. Open <http://127.0.0.1:5178>, sign in as `financeapprover`, open the ORD-1002 ticket and choose **Phê duyệt** (Approve). The agent then receives its result.
 
-Đăng nhập bằng tài khoản `financeapprover`, chọn phiếu ORD-1002 và đối chiếu số tiền cùng dữ liệu gốc. Nhấn **Phê duyệt**, nhập lý do rồi xác nhận. Khi thực thi thành công, agent nhận kết quả qua truy vấn trạng thái và số tiền còn có thể hoàn là 650.000 ₫.
+Stop it with `bash infra/down.sh`.
 
-Môi trường thử nghiệm cũng hỗ trợ token vận hành. Lệnh sau sao chép token vào clipboard trên macOS.
+---
 
-```sh
-python3 infra/issue.py FinanceApprover | pbcopy
-```
-
-Ở màn hình đăng nhập, chọn **Dùng token thử nghiệm**, dán token và chọn **Mở console**. Token cần được cấp lại khi hết hiệu lực MFA. Các vai trò khác và cách cấp quyền được mô tả trong [hướng dẫn vận hành](docs/OPERATIONS.md).
-
-Dừng bản HTTP bằng lệnh sau.
-
-```sh
-bash infra/down.sh
-```
-
-## Kiểm thử
-
-Máy chạy kiểm thử cần Docker, SDK .NET 10.0.x, Node.js 22.12 trở lên hoặc 24, Python từ 3.11, npm, Google Chrome và OpenSSL. Các cổng `5178`, `55432`, `56379`, `57443`, `57444` phải còn trống. Dừng bản demo HTTP trước khi chạy.
+## Testing
 
 ```sh
 bash infra/check.sh
 ```
 
-Script biên dịch .NET và React, chạy unit test, kiểm thử HTTP, trình duyệt và MCP. Mỗi lần chạy tạo cơ sở dữ liệu riêng, dùng Redis DB 13 và tự dừng dịch vụ khi kết thúc.
+This builds everything and runs the unit, HTTP, browser and MCP tests against temporary databases. It needs Docker, .NET SDK 10, Node.js 22.12+ or 24, Chrome and free ports 5178, 55432, 56379, 57443 and 57444. Stop the HTTP demo first.
 
-Kiểm thử Ollama cần mô hình Qwen 2.5 1.5B đã được tải và dịch vụ Ollama đang chạy.
+The last recorded local run passed 13 of 13 unit tests and 7 of 7 browser scenarios. The hosted CI workflow is currently failing. [Verification](VERIFICATION.md) lists what has and has not been tested.
 
-```sh
-TEST_OLLAMA=1 bash infra/check.sh
+---
+
+## File structure
+
+```
+agent-governance-gateway/
+├── gateway-api/            # .NET gateway: policy, approval, execution, audit
+├── mock-downstream-api/    # Simulated orders, refunds and receipts
+├── agent-runtime/          # Python CLI and MCP server
+├── ops-console/            # React admin console
+├── contracts/              # OpenAPI files for the three APIs
+├── infra/                  # Compose files and start, stop and check scripts
+├── tests/                  # Integration tests
+└── docs/                   # Operations guide, UML, screenshots
 ```
 
-Xem [phạm vi và kết quả kiểm thử](VERIFICATION.md). [GitHub Actions](https://github.com/jtuongdang/agent-governance-gateway/actions) hiển thị kết quả chạy trên runner.
+---
 
-## Mã nguồn và API
+## Troubleshooting
 
-| Thành phần | Trách nhiệm |
-| --- | --- |
-| [Gateway.Domain](gateway-api/src/Gateway.Domain) | Quy tắc nghiệp vụ, điều kiện chính sách, chuẩn hóa JSON và trạng thái chi phí |
-| [Gateway.Application](gateway-api/src/Gateway.Application) | Lệnh, truy vấn và giao diện kết nối nhà cung cấp |
-| [Gateway.Infrastructure](gateway-api/src/Gateway.Infrastructure) | PostgreSQL, Redis, xác thực, phê duyệt, thực thi và nhật ký |
-| [Gateway.Api](gateway-api/src/Gateway.Api) | HTTP, phiên đăng nhập, quản trị và tiến trình nền |
-| [mock-downstream-api](mock-downstream-api/Program.cs) | Đơn hàng, hoàn tiền, ghi chú và biên nhận giả lập |
-| [agent-runtime](agent-runtime/src/agent_runtime) | CLI, MCP, lọc dữ liệu đầu vào và theo dõi kết quả |
-| [ops-console](ops-console/src) | Giao diện quản trị React và TypeScript |
-| [tests](tests/check.py) | Kiểm thử tích hợp trên dịch vụ và cơ sở dữ liệu tạm |
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| Browser warns about the certificate | It is self-signed for localhost | Confirm it for this address |
+| `check.sh` stops because a port is in use | The HTTP demo is still running | Run `bash infra/down.sh` first |
+| Accounts or signed data stop working | Keys in `infra/.env` or `.local/` were replaced while the database was kept | Keep the keys and the database together |
 
-Hợp đồng API được lưu trong [Gateway API](contracts/gateway.openapi.yaml), [Console API](contracts/console.openapi.yaml) và [Orders API](contracts/orders.openapi.yaml).
+## Limits
 
-## Cấu hình mô hình
+Sentinel is for development and demos: one organisation, three business tools and fixed roles. Real payments, multiple replicas and recovery after losing the host have not been accepted for production use.
 
-Mặc định, nhà cung cấp giả lập tạo đề xuất công cụ theo mẫu câu lệnh và không gửi dữ liệu ra ngoài. Hai tuyến `cheap_fast` và `reasoning` có cấu hình độc lập.
+## License
 
-Sentinel hỗ trợ Ollama cục bộ, API Chat Completions tương thích và adapter HTTP riêng. Xem [cấu hình mô hình](docs/OPERATIONS.md#mô-hình-và-công-cụ) để chọn backend, tên mô hình và đơn giá.
-
-## Phạm vi sử dụng
-
-Bản hiện tại phục vụ phát triển và thử nghiệm. Dữ liệu mẫu chỉ có ba công cụ nghiệp vụ, một tổ chức và các vai trò cố định. Triển khai nhiều replica, đối soát hóa đơn nhà cung cấp, khôi phục sau mất máy chủ và tích hợp thanh toán thật chưa được nghiệm thu.
-
-Các tệp `infra/.env` và thư mục `.local/` chứa khóa, tài khoản cấp phát và mốc đối chứng. Giữ chúng cùng dữ liệu qua các lần khởi động. Thay khóa khi giữ nguyên cơ sở dữ liệu có thể làm thông tin xác thực hoặc dữ liệu đã ký mất hiệu lực.
-
-Mã nguồn sử dụng giấy phép [PolyForm Noncommercial 1.0.0](LICENSE).
+[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 J Tuong. Third-party components keep their own licenses, listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).

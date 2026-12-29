@@ -1,0 +1,115 @@
+THIRD-PARTY NOTICES
+Sentinel
+
+Sentinel uses the third-party components listed below. Each one stays under its
+own license, which applies instead of the license in the LICENSE file. The
+license names come from the package registries and were checked on
+30 December 2026. If this list and a component's own license differ, the
+component's own license applies.
+
+The list covers components this repository uses directly. Those components
+bring in others, which are recorded in the lock files or resolved during
+installation.
+
+==============================================================================
+COMPONENTS
+==============================================================================
+
+MediatR 12.5.0
+    License: Apache-2.0
+    Source:  https://www.nuget.org/packages/MediatR
+
+Microsoft.AspNetCore.Authentication.OpenIdConnect 10.0.10
+    License: MIT
+    Source:  https://www.nuget.org/packages/Microsoft.AspNetCore.Authentication.OpenIdConnect
+
+Microsoft.Bcl.Cryptography 10.0.16
+    License: MIT
+    Source:  https://www.nuget.org/packages/Microsoft.Bcl.Cryptography
+
+Npgsql 10.0.4
+    License: PostgreSQL
+    Source:  https://www.nuget.org/packages/Npgsql
+
+Npgsql.EntityFrameworkCore.PostgreSQL 10.0.2
+    License: PostgreSQL
+    Source:  https://www.nuget.org/packages/Npgsql.EntityFrameworkCore.PostgreSQL
+
+Otp.NET 1.4.1
+    License: MIT
+    Source:  https://www.nuget.org/packages/Otp.NET
+
+prometheus-net.AspNetCore 8.2.1
+    License: MIT
+    Source:  https://www.nuget.org/packages/prometheus-net.AspNetCore
+
+StackExchange.Redis 2.8.31
+    License: MIT
+    Source:  https://www.nuget.org/packages/StackExchange.Redis
+
+System.IdentityModel.Tokens.Jwt 8.19.2
+    License: MIT
+    Source:  https://www.nuget.org/packages/System.IdentityModel.Tokens.Jwt
+
+lucide-react ^0.540.0
+    License: ISC
+    Source:  https://www.npmjs.com/package/lucide-react
+
+react ^19.1.1
+    License: MIT
+    Source:  https://www.npmjs.com/package/react
+
+react-dom ^19.1.1
+    License: MIT
+    Source:  https://www.npmjs.com/package/react-dom
+
+==============================================================================
+BUILD AND TEST TOOLS
+==============================================================================
+
+Microsoft.NET.Test.Sdk 17.13.0
+    License: MIT
+    Source:  https://www.nuget.org/packages/Microsoft.NET.Test.Sdk
+
+xunit 2.9.3
+    License: Apache-2.0
+    Source:  https://www.nuget.org/packages/xunit
+
+xunit.runner.visualstudio 3.1.5
+    License: Apache-2.0
+    Source:  https://www.nuget.org/packages/xunit.runner.visualstudio
+
+@playwright/test ^1.55.0
+    License: Apache-2.0
+    Source:  https://www.npmjs.com/package/@playwright/test
+
+@types/react ^19
+    License: MIT
+    Source:  https://www.npmjs.com/package/@types/react
+
+@types/react-dom ^19
+    License: MIT
+    Source:  https://www.npmjs.com/package/@types/react-dom
+
+typescript ^5.9.2
+    License: Apache-2.0
+    Source:  https://www.npmjs.com/package/typescript
+
+vite ^7.3.0
+    License: MIT
+    Source:  https://www.npmjs.com/package/vite
+
+==============================================================================
+CONTAINER IMAGES
+==============================================================================
+
+PostgreSQL 16 (postgres:16)
+    License: PostgreSQL License
+    Source:  https://www.postgresql.org/about/licence/
+
+Redis 7 (redis:7)
+    License: BSD-3-Clause up to 7.2; RSALv2 or SSPLv1 from 7.4
+    Source:  https://redis.io/legal/licenses/
+
+The images are downloaded when you start the project. They are not included
+in this repository.

@@ -774,13 +774,13 @@ Khoản đã quyết toán và khoản đang giữ được hiển thị riêng.
 | Công cụ | Xem endpoint đã tích hợp, phiên bản, epoch và bật hoặc tắt công cụ |
 | Tổng quan | Xem quyết định theo ngày, chi phí, thông báo và tải CSV |
 
-Ảnh chụp được lưu trong [README](README.md#giao-diện-sentinel). Hướng dẫn thao tác và phím tắt nằm trong [tài liệu vận hành](docs/OPERATIONS.md#làm-việc-với-các-tab).
+Ảnh chụp được lưu trong [README](README.vi.md#giao-diện-sentinel). Hướng dẫn thao tác và phím tắt nằm trong [tài liệu vận hành](docs/OPERATIONS.md#làm-việc-với-các-tab).
 
 ## 7. Kiểm thử và điều kiện nghiệm thu
 
 ### 7.1. Chạy bộ kiểm thử hiện hành
 
-Chuẩn bị môi trường theo [README](README.md#kiểm-thử), dừng bản demo HTTP rồi chạy bộ kiểm thử tích lũy.
+Chuẩn bị môi trường theo [README](README.vi.md#kiểm-thử), dừng bản demo HTTP rồi chạy bộ kiểm thử tích lũy.
 
 ```sh
 bash infra/check.sh

@@ -55,7 +55,7 @@ Trong Hộp duyệt, Chính sách và Trace & FinOps, kéo thanh ngăn giữa da
 
 Một số phím có thể do trình duyệt hoặc hệ điều hành xử lý. Khi đó dùng nút tương ứng trên giao diện.
 
-[Xem bộ ảnh giao diện](../README.md#giao-diện-sentinel).
+[Xem bộ ảnh giao diện](../README.vi.md#giao-diện-sentinel).
 
 ## Mô hình và công cụ
 
