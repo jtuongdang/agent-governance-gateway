@@ -1,59 +1,101 @@
 # Sentinel · Hướng dẫn vận hành
 
+Tài liệu dành cho người cài đặt và quản trị môi trường thử nghiệm. Các lệnh chạy từ thư mục gốc của repository.
+
+## Khởi động và dừng dịch vụ
+
+| Môi trường | Khởi động | Truy cập | Dừng |
+| --- | --- | --- | --- |
+| HTTPS | `bash infra/https.sh` | [localhost:8443](https://localhost:8443) | `bash infra/https.sh down` |
+| HTTP trên máy phát triển | `bash infra/up.sh` | [127.0.0.1:5178](http://127.0.0.1:5178) | `bash infra/down.sh` |
+
+Bản HTTPS dùng project Compose `agg-https`. Bản HTTP dùng `agg-lab`. Hai project có volume dữ liệu và thư mục đối chứng riêng.
+
+Lần cài đặt đầu tạo khóa cấu hình trong `infra/.env`, khóa ký trong `.local/` và thông tin cấp phát tài khoản trong `.local/enrollment.json`. Giữ các tệp này qua các lần khởi động. Hai môi trường trên cùng checkout dùng chung khóa và tài khoản cấp phát. Dùng checkout cùng bộ khóa riêng khi cần môi trường độc lập.
+
 ## Tài khoản và phiên
 
-Chạy `bash infra/up.sh`. Mở [console local](http://127.0.0.1:5178). Khi cài mới, script tạo mật khẩu ngẫu nhiên và mã khởi tạo TOTP theo từng tài khoản trong `.local/enrollment.json`. Tệp này chỉ được mount vào tiến trình khởi tạo. Đọc riêng bản ghi cần cấp trên thiết bị tin cậy. Nhập seed vào ứng dụng xác thực TOTP (6 chữ số, 30 giây). Không gửi tệp hoặc đưa vào Git. Phân phối riêng hai yếu tố và xóa bản sao cấp phát sau khi lưu an toàn. Việc tạo lại tệp không đặt lại mật khẩu của tài khoản đã tồn tại.
+Mỗi bản ghi trong `.local/enrollment.json` có tên đăng nhập, mật khẩu ngẫu nhiên và `seed` TOTP. Thêm seed vào ứng dụng xác thực hỗ trợ mã sáu chữ số, chu kỳ 30 giây, rồi đăng nhập bằng cả mật khẩu lẫn mã xác thực.
 
-| Tài khoản lab | Công việc |
-| --- | --- |
-| securityadmin | Tạo tài khoản, gán vai trò và chi nhánh, cấp khóa agent, chỉnh công cụ, ngân sách, trạng thái |
-| manager, support | Thử mô hình và đề xuất thao tác trong Playground |
-| financeapprover | Xét phiếu trong chi nhánh |
-| policyadmin | Quản lý chính sách và bật tắt công cụ đã tích hợp |
-| auditor | Theo dõi truy vết, chi phí và sổ kiểm toán |
+Tệp cấp phát chứa bí mật và không được đưa vào Git. Chỉ cấp bản ghi của người nhận qua kênh quản lý tài khoản. Tạo lại tệp không đặt lại mật khẩu của tài khoản đã tồn tại trong cơ sở dữ liệu.
 
-Cookie HttpOnly lưu mã phiên ngẫu nhiên. Redis giữ phiên 30 phút. Sau 5 phút, đăng nhập lại để thực hiện thao tác cần MFA mới. Thay đổi tài khoản làm mất hiệu lực các phiên mang phiên bản cũ. Vai trò được định nghĩa trong [danh sách vai trò](../infra/users.json). Không thể tự sửa quyền qua màn hình Danh tính. Mật khẩu, seed và khóa agent được cấp qua console chỉ hiện một lần. Nếu mất khóa agent, dùng chức năng thay khóa. Agent nội bộ `playground` chỉ dùng được qua console.
+| Tài khoản mẫu | Vai trò | Công việc |
+| --- | --- | --- |
+| `securityadmin` | SecurityAdmin | Tạo tài khoản, gán vai trò và chi nhánh, quản lý agent, khóa và hạn mức |
+| `manager` | Manager | Thử mô hình, đọc đơn, thêm ghi chú và đề nghị hoàn tiền |
+| `support` | Support | Thử mô hình, đọc đơn và thêm ghi chú |
+| `financeapprover` | FinanceApprover | Xét duyệt cấp đầu trong chi nhánh |
+| `financelead` | FinanceLead | Xét duyệt cấp cuối với khoản cần hai người duyệt |
+| `policyadmin` | PolicyAdmin | Sửa chính sách và bật hoặc tắt công cụ đã tích hợp |
+| `auditor` | Auditor | Xem truy vết, chi phí và kiểm tra sổ nhật ký |
 
-Để dùng OpenID Connect, đặt `OIDC_AUTHORITY` (issuer HTTPS), `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PUBLIC_ORIGIN` (origin HTTPS, không kèm path). Đăng ký callback `/v1/auth/callback` tại IdP. Cấp tài khoản bằng subject cố định của người dùng qua Danh tính trước khi tắt đăng nhập lab. Luồng authorization code có PKCE yêu cầu claim `amr` chứa `mfa` và `auth_time` trong 5 phút. Quyền lấy từ tài khoản trong Gateway.
+Các vai trò và quyền được định nghĩa trong [infra/users.json](../infra/users.json). Màn hình Danh tính gán vai trò có sẵn. Hệ thống kiểm tra quyền phía máy chủ cho từng thao tác.
+
+Cookie HttpOnly chứa mã phiên ngẫu nhiên. Phiên lưu trong Redis có thời hạn 30 phút. Các thao tác cần MFA mới yêu cầu xác thực trong vòng năm phút. Khi quá thời gian này, đăng nhập lại trước khi thao tác. Thay đổi phiên bản quyền của tài khoản làm phiên cũ mất hiệu lực.
+
+Mật khẩu, seed và khóa agent mới cấp qua giao diện chỉ hiện một lần. Nếu mất khóa agent, dùng chức năng thay khóa. Agent `playground` dành riêng cho phiên tương tác trong giao diện.
 
 ## Làm việc với các tab
 
-Ảnh chụp từ Chrome với dữ liệu lab
+Sau khi đăng nhập, Sentinel mở phân hệ đầu tiên mà tài khoản được cấp quyền. Thanh công cụ phía trên mở phân hệ. Thanh tab phía dưới chuyển giữa các cửa sổ đang mở và giữ bản nháp trong phiên.
 
-[Đăng nhập](desktop/login.png) · [Trang chủ](desktop/home.png) · [Hộp duyệt](desktop/inbox.png) · [Chính sách](desktop/policies.png) · [Trace và chi phí](desktop/monitor.png) · [Danh tính](desktop/directory.png) · [Playground](desktop/play.png) · [Công cụ](desktop/registry.png) · [Tổng quan](dashboard.png)
+Đóng tab, tải lại trang hoặc đăng xuất sẽ xóa thay đổi chưa lưu. Tùy chọn **Ghi nhớ tài khoản** chỉ lưu tên đăng nhập trong trình duyệt. Bỏ chọn để xóa tên đã lưu.
 
-Sau khi đăng nhập, Sentinel mở phân hệ đầu tiên theo quyền. Bấm **Trang chủ** để xem các lối tắt của vai trò hiện tại. Dùng thanh công cụ phía trên để mở phân hệ, thanh tab phía dưới để quay lại bản nháp. Đóng tab, đăng xuất hoặc tải lại trang sẽ xóa thay đổi chưa lưu.
-
-Trong Hộp duyệt, Chính sách và Trace & FinOps, kéo thanh dọc giữa danh sách và chi tiết để đổi độ rộng. Nhấp đúp để đặt lại. Có thể dùng Tab để chọn thanh dọc, phím trái hoặc phải để điều chỉnh và Enter để đặt lại.
-
-**Ghi nhớ tài khoản** lưu tên đăng nhập trong trình duyệt. Bỏ chọn để xóa tên đã lưu. Trong lab, chọn **Dùng token thử nghiệm** để mở biểu mẫu dành cho token vận hành.
+Trong Hộp duyệt, Chính sách và Trace & FinOps, kéo thanh ngăn giữa danh sách với chi tiết để đổi độ rộng. Nhấp đúp để đặt lại. Có thể chọn thanh ngăn bằng Tab, dùng phím trái hoặc phải để chỉnh và Enter để đặt lại.
 
 | Phím | Thao tác |
 | --- | --- |
-| F1 | Xem trợ giúp |
-| Alt + 1 đến 8 | Mở phân hệ theo vị trí trên thanh công cụ desktop |
+| F1 | Mở trợ giúp |
+| Alt + 1 đến 8 | Mở phân hệ theo thứ tự trên thanh công cụ |
 | Ctrl + PgUp hoặc PgDn | Chuyển tab |
-| Ctrl + F4 | Đóng tab công việc |
-| J hoặc K | Di chuyển giữa các phiếu |
+| Ctrl + F4 | Đóng tab hiện tại |
+| J hoặc K | Chuyển phiếu trong Hộp duyệt |
 | A hoặc R | Mở hộp phê duyệt hoặc từ chối |
-| Ctrl hoặc ⌘ + Enter | Gửi quyết định trong hộp xác nhận sau khi nhập lý do |
+| Ctrl hoặc ⌘ + Enter | Gửi quyết định sau khi nhập lý do trong hộp xác nhận |
 
-Trình duyệt hoặc hệ điều hành có thể giữ một số phím tắt. Các nút trên màn hình vẫn dùng được.
+Một số phím có thể do trình duyệt hoặc hệ điều hành xử lý. Khi đó dùng nút tương ứng trên giao diện.
+
+[Xem bộ ảnh giao diện](../README.md#giao-diện-sentinel).
 
 ## Mô hình và công cụ
 
-Các nhóm biến `FAST_*` và `REASON_*` độc lập. Cấu hình qua môi trường khởi động Compose. Mặc định cả hai là `mock`. Để chạy mô hình cục bộ, khởi động Ollama, tải mô hình rồi chạy
+Hai tuyến `cheap_fast` và `reasoning` cấu hình độc lập bằng các biến có tiền tố `FAST_` và `REASON_`.
+
+| Cấu hình | Ý nghĩa |
+| --- | --- |
+| `*_BACKEND` | `mock`, `ollama`, `compatible` hoặc `adapter` |
+| `*_MODEL` | Tên mô hình của tuyến |
+| `*_INPUT_RATE` | Đơn giá đầu vào, micro-USD trên 1.000 token |
+| `*_OUTPUT_RATE` | Đơn giá đầu ra, micro-USD trên 1.000 token |
+
+Mặc định cả hai tuyến dùng `mock`. Backend này sinh đề xuất theo mẫu câu lệnh và không gửi prompt ra ngoài.
+
+### Ollama
+
+Khởi động Ollama, tải mô hình rồi chạy bản HTTP với tuyến suy luận trỏ tới Ollama.
 
 ```sh
 ollama pull qwen2.5:1.5b
 REASON_BACKEND=ollama REASON_MODEL=qwen2.5:1.5b bash infra/up.sh
 ```
 
-Chọn **Suy luận** trong Playground, gửi `Read order ORD-1001` và kiểm tra mã đơn trước khi xác nhận. Chi phí Ollama ghi 0 USD vì không có hóa đơn nhà cung cấp. Đây không phải ước tính điện hay chi phí hạ tầng. Gateway dùng địa chỉ loopback khi chạy trực tiếp hoặc host.docker.internal khi chạy Compose trên Docker Desktop. Không công khai cổng Ollama.
+Trong Playground, chọn **Suy luận**, gửi `Read order ORD-1001` và kiểm tra mã đơn trước khi xác nhận. Mỗi yêu cầu tạo một trace riêng.
 
-Backend `compatible` cần `CHAT_URL` HTTPS đầy đủ đến API Chat Completions, `CHAT_SECRET`, `*_MODEL`, `*_INPUT_RATE` và `*_OUTPUT_RATE` tính bằng micro-USD trên 1.000 token. Adapter cần hỗ trợ JSON object, max_tokens, id, choices và usage. Kiểm tra điều khoản dữ liệu và giá với nhà cung cấp trước khi bật. Giới hạn đầu vào dựa trên ước lượng byte, không thay thế trần chi phí phía nhà cung cấp. Giữ backend `adapter` cho hợp đồng HTTP cũ. Không tự gửi lại yêu cầu khi mất phản hồi.
+Gateway dùng địa chỉ loopback khi chạy trực tiếp và `host.docker.internal` khi chạy Compose trên Docker Desktop. Chi phí gọi Ollama được ghi là 0 USD, không bao gồm điện và hạ tầng chạy mô hình.
 
-Mỗi lượt Playground tạo một trace. Xác nhận chỉ truyền trace và mã lượt gọi. Gateway đọc đề xuất đã lưu, đối chiếu người dùng, agent và thời hạn. Người dùng không được sửa tham số đã đề xuất trong bước này. Tool Registry cho bật/tắt ba công cụ có sẵn, đổi trạng thái làm tăng epoch. Thêm endpoint mới cần triển khai schema và adapter nghiệp vụ.
+### API Chat Completions
+
+Backend `compatible` cần `CHAT_URL` là URL HTTPS đầy đủ, `CHAT_SECRET`, tên mô hình và đơn giá cho từng tuyến. Nhà cung cấp phải hỗ trợ `response_format=json_object`, `max_tokens` và các trường phản hồi `id`, `choices`, `usage`.
+
+Giới hạn đầu vào được ước lượng từ số byte. Trước khi dùng nhà cung cấp mới, kiểm tra cách tính token và phí với hợp đồng của nhà cung cấp. Yêu cầu mất phản hồi được giữ ở trạng thái chưa rõ kết quả, không tự gửi lại để tạo lượt tính phí mới.
+
+Backend `adapter` dùng hợp đồng HTTP riêng trong [Provider.cs](../gateway-api/src/Gateway.Infrastructure/Provider.cs). Không trỏ adapter này tới API Chat Completions nếu chưa có lớp chuyển đổi hợp đồng.
+
+### Đề xuất và thực thi
+
+Trong Playground, mô hình chỉ tạo đề xuất. Khi người dùng nhấn **Xác nhận thao tác**, giao diện gửi trace và mã lượt gọi. Gateway lấy đề xuất đã lưu, kiểm tra chủ sở hữu, thời hạn và quyền trước khi xử lý. Bước xác nhận không nhận tham số thay thế từ trình duyệt.
+
+Danh mục công cụ cho phép bật hoặc tắt ba công cụ đã tích hợp. Thay đổi trạng thái tăng epoch của công cụ. Tích hợp công cụ mới cần bổ sung schema, quyền và adapter nghiệp vụ trong mã nguồn.
 
 ### MCP qua stdio
 
@@ -62,47 +104,75 @@ python3 -m venv .local/mcp
 .local/mcp/bin/python -m pip install './agent-runtime[mcp]'
 ```
 
-Cấu hình MCP host chạy `.local/mcp/bin/agg-mcp` với `AGENT_ID`, `AGENT_KEY`, `USER_JWT`, `GATEWAY_URL` do host cấp qua môi trường. Cấp đúng quyền tối thiểu. Server cung cấp order_read, order_note, order_refund và operation_status. Lệnh ghi cần UUID request_id do client cấp. Dùng trace_id và operation_id từ kết quả để theo dõi. Không tạo lại yêu cầu ghi khi chưa biết kết quả. Cấp JWT cho đúng người và đúng agent. Không cấp PEM hoặc quyền DB cho MCP host.
+Cấu hình MCP host khởi chạy `.local/mcp/bin/agg-mcp`. Host cấp `AGENT_ID`, `AGENT_KEY`, `USER_JWT` và `GATEWAY_URL` qua biến môi trường.
 
-## Kiểm soát rủi ro
+Server cung cấp `order_read`, `order_note`, `order_refund` và `operation_status`. Lệnh ghi cần UUID `request_id` do client cấp. Giữ nguyên mã yêu cầu khi xử lý lại cùng ý định và dùng `trace_id` với `operation_id` từ kết quả để theo dõi.
 
-- Khoản hoàn cộng dồn trên 500.000 ₫ cần xét duyệt theo chính sách mẫu. Khi tổng vượt 1.000.000 ₫, FinanceApprover duyệt cấp 1, FinanceLead duyệt cấp 2. Cả hai phải độc lập với người yêu cầu và vẫn có quyền tại thời điểm thực thi. Hết hạn hoặc từ chối kết thúc yêu cầu. Không có công việc thanh toán sau cấp 1. Để thử với dữ liệu mới, yêu cầu `Refund ORD-1009 1100000 cd710278-72e8-4241-a502-4ef5a261b807`.
-- Trong màn hình Chính sách, mở **Mô phỏng trước khi lưu** để so bản nháp với các quy tắc đang bật cho một đơn mẫu. API mô phỏng sử dụng cùng bộ kiểm tra chính sách, bỏ qua quá trình cấp phiếu và thực thi.
-- Khi một phiên bản agent nhận 5 quyết định DENY trong vòng 5 phút, hệ thống khóa agent và ghi AGENT_SUSPENDED. Đây là luật theo ngưỡng cố định, có thể khóa cả agent dùng chung. SecurityAdmin kiểm tra sự kiện ở **Danh tính → AI Agent**, điều tra rồi bật lại qua biểu mẫu. Nút dừng khẩn cấp khóa agent mà không cần chờ đủ số lần. Lệnh đã gửi tới hệ thống đích có thể đã phát sinh hiệu ứng. Luôn kiểm tra biên nhận trước khi khởi tạo yêu cầu mới.
+JWT phải được cấp đúng người dùng và agent. MCP host chỉ cần thông tin gọi Gateway, không cần khóa ký hay quyền truy cập cơ sở dữ liệu.
 
+## Chính sách và phê duyệt
+
+Với chính sách mẫu, tổng hoàn của một đơn vượt 500.000 ₫ cần xét duyệt. Khi tổng vượt 1.000.000 ₫, FinanceApprover duyệt cấp đầu và FinanceLead duyệt cấp cuối. Hai người duyệt phải khác nhau và độc lập với người yêu cầu.
+
+Sau cấp đầu, Gateway chưa tạo công việc thanh toán. Quyền, phiên bản đơn và nội dung đã duyệt được kiểm tra lại trước khi thực thi. Phiếu đã từ chối hoặc hết hạn không được mở lại.
+
+Để thử hai cấp duyệt với dữ liệu mới, gửi yêu cầu sau.
+
+```sh
+bash infra/agent.sh 'Refund ORD-1009 1100000 cd710278-72e8-4241-a502-4ef5a261b807' --wait 180
+```
+
+Trong Chính sách, mở **Mô phỏng trước khi lưu** để đánh giá bản nháp cùng các quy tắc đang bật trên một đơn mẫu. Mô phỏng không lưu chính sách, cấp phiếu hoặc thực thi thao tác.
+
+Khi cùng một phiên bản agent nhận năm quyết định `DENY` trong năm phút, hệ thống khóa agent và ghi sự kiện `AGENT_SUSPENDED`. SecurityAdmin xem sự kiện trong **Danh tính → AI Agent**, điều tra rồi bật lại nếu phù hợp. Nút **Dừng khẩn cấp** khóa agent ngay. Với lệnh đã gửi, cần tra biên nhận để xác định kết quả trước khi tạo yêu cầu mới.
 
 ## Báo cáo và thông báo
 
-Đăng nhập Auditor, chọn **Tổng quan**. Chọn kỳ 1, 7 hoặc 30 ngày theo UTC. Ba loại quyết định trên biểu đồ tính tại lúc đánh giá chính sách, kể cả yêu cầu đã được duyệt sau đó. Số phiếu đang chờ duyệt và công việc đang đối soát là số tồn tại thời điểm xem. Khoản chi thực tế và khoản đang giữ tách riêng. CSV gồm các nhóm agent, provider, mô hình, số yêu cầu, số bị chặn và số tiền theo micro-USD.
+Auditor mở **Tổng quan** để chọn kỳ một, bảy hoặc 30 ngày theo UTC. Biểu đồ đếm quyết định tại thời điểm đánh giá chính sách. Các yêu cầu được duyệt về sau vẫn thuộc nhóm quyết định ban đầu.
 
-Thông báo lấy từ 50 sự kiện mới nhất thuộc nhóm cảnh báo, phiếu mới và hết hạn, cập nhật mỗi 30 giây. Dấu đã đọc thuộc từng người dùng, lưu trong Redis 30 ngày. Mã truy vết dùng để xem chi tiết trong Trace & FinOps. Không gửi dữ liệu qua email hoặc dịch vụ nhắn tin.
+Số phiếu chờ duyệt và công việc đối soát phản ánh thời điểm xem. Báo cáo tách khoản đã chi với khoản đang giữ. CSV tổng hợp theo agent, nhà cung cấp và mô hình, kèm số lượt gọi, số lần bị chặn và số tiền tính bằng micro-USD.
 
+Thông báo hiển thị 50 sự kiện gần nhất thuộc nhóm cảnh báo, phiếu mới và hết hạn. Giao diện cập nhật mỗi 30 giây. Trạng thái đã đọc thuộc từng người dùng, lưu trong Redis 30 ngày. Dùng mã truy vết để mở chi tiết trong Trace & FinOps.
 
-## Triển khai và kiểm tra
+## HTTPS và giám sát
+
+Sau khi khởi động bản HTTPS, kiểm tra dịch vụ bằng các lệnh sau.
 
 ```sh
-bash infra/https.sh
 curl --cacert .local/tls/fullchain.pem https://localhost:8443/health
 python3 tests/https_gate.py
-bash infra/https.sh down
 ```
 
-Bản HTTPS dùng project Compose `agg-https`. Nginx nhận kết nối TLS trên loopback 8443, Prometheus lắng nghe trên loopback 59090. Không mở cổng PostgreSQL, Redis, API hoặc dịch vụ đơn hàng ra máy chủ. Prometheus dùng khóa riêng để đọc `/metrics`. Trong [Prometheus](http://127.0.0.1:59090), truy vấn `up{job="sentinel"}` và `sum(rate(http_requests_received_total[5m]))` để kiểm tra tình trạng và lưu lượng. Các dịch vụ giao tiếp HTTP trong mạng riêng Compose. Cấu hình này chưa cấp mTLS nội bộ.
+Bài kiểm tra HTTPS dùng chứng chỉ localhost do script tạo và tài khoản khởi tạo. Xem [kết quả nghiệm thu](../VERIFICATION.md#trạng-thái-ci) để đối chiếu với trạng thái CI.
 
-Chứng chỉ thử nghiệm chỉ áp dụng cho localhost, tự cấp lại khi sắp hết hạn. Trình duyệt có thể cảnh báo chứng chỉ. Để dùng chứng chỉ đã được tin cậy, đặt `TLS_DIR` là đường dẫn tuyệt đối chứa `fullchain.pem` và `privkey.pem`, đồng thời đặt `PUBLIC_ORIGIN` khớp chứng chỉ. Không nhập khóa riêng hoặc token lên Git. Giữ quyền truy cập máy chủ, Docker và thư mục .local ở phạm vi người vận hành.
+Nginx nhận kết nối TLS trên loopback 8443. Prometheus lắng nghe tại [127.0.0.1:59090](http://127.0.0.1:59090) và dùng khóa riêng để đọc `/metrics`. Truy vấn `up{job="sentinel"}` kiểm tra khả năng thu thập dữ liệu, còn `sum(rate(http_requests_received_total[5m]))` xem lưu lượng yêu cầu.
 
-### Chuyển sang SSO
+Bản HTTPS không công bố cổng PostgreSQL, Redis, Gateway hoặc dịch vụ đơn hàng ra máy chủ. Các dịch vụ giao tiếp HTTP trong mạng Compose. Chưa cấu hình mTLS nội bộ.
 
-1. Thiết lập OIDC trên giao diện HTTPS giới hạn nội bộ và khởi động lại. Nếu dùng CA nội bộ, mount tệp PEM cho Gateway và đặt `OIDC_CA_FILE` trong môi trường container.
-2. Dùng SecurityAdmin để tạo tài khoản liên kết subject IdP, bao gồm ít nhất một quản trị viên. Kiểm tra đăng nhập và phân quyền trước khi tắt đăng nhập local.
-3. Đặt `SSO_ONLY=yes` trong môi trường khởi động. Chế độ này tắt mật khẩu local và bearer token vận hành. JWT ủy quyền agent bị chặn trừ khi cấu hình `ACCESS_ISSUER` riêng, `ACCESS_KID` và mount public key tương ứng tại /config/issuer.pub. Không dùng khóa phát token lab cho dịch vụ thật. Issuer phải cung cấp các claim mà Identity kiểm tra.
-4. CI trong [gateway.yml](../.github/workflows/gateway.yml) chạy khi push main, tạo PR hoặc khởi chạy thủ công. Job triển khai staging chỉ chạy khi chọn deploy trên main, dùng runner riêng nhãn sentinel-staging và môi trường staging. Runner phải có Docker, Python, OpenSSL, thư mục /opt/sentinel đã khởi tạo cùng khóa, dữ liệu và biến môi trường riêng. Luôn sao lưu trước nâng cấp. Không kết nối ứng dụng thử nghiệm này với thanh toán thật.
+Chứng chỉ tự ký dành cho localhost được cấp lại khi thời hạn còn dưới một giờ lúc khởi động script. Để dùng chứng chỉ riêng, đặt `TLS_DIR` tới thư mục chứa `fullchain.pem` và `privkey.pem`, đồng thời đặt `PUBLIC_ORIGIN` khớp origin của chứng chỉ.
 
-### Dữ liệu và khôi phục
+## Chuyển sang SSO
 
-Bước init tạo bảng accounts, thêm các cột reviewer vào approval_tickets và thay trigger trong giao dịch. Đây là nâng cấp cộng thêm cho lược đồ MVP. Dữ liệu demo HTTP và HTTPS dùng hai bộ volume và mốc đối chứng khác nhau. Tránh chạy hai bản với cùng thư mục đối chứng. Khóa cấu hình và tài khoản khởi tạo mặc định dùng chung trên một checkout. Tách checkout và bộ khóa cho môi trường độc lập.
+1. Đặt `OIDC_AUTHORITY`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` và `PUBLIC_ORIGIN` trong môi trường khởi động Compose. Issuer và origin phải dùng HTTPS. Đăng ký callback `/v1/auth/callback` tại IdP.
+2. Dùng SecurityAdmin tạo tài khoản gắn với subject cố định từ IdP, bao gồm tài khoản quản trị. Kiểm tra đăng nhập và phân quyền trước khi tắt đăng nhập cục bộ.
+3. Đặt `SSO_ONLY=yes` rồi khởi động lại. Chế độ này tắt mật khẩu cục bộ và token vận hành thử nghiệm.
+4. Nếu agent dùng JWT từ issuer riêng, cấu hình `ACCESS_ISSUER`, `ACCESS_KID` và khóa công khai tương ứng được mount tại `/config/issuer.pub`.
 
-Trước khi sao lưu nhất quán, tạm ngừng nguồn yêu cầu, đợi xử lý xong các công việc đang gửi và dừng các dịch vụ ghi dữ liệu. Ví dụ cho project HTTPS
+Luồng đăng nhập dùng authorization code và PKCE. IdP phải cung cấp `amr` chứa `mfa` và `auth_time` trong vòng năm phút. Quyền nghiệp vụ được lấy từ tài khoản hiện hành trong Gateway.
+
+Nếu dùng CA nội bộ, Gateway hỗ trợ `OIDC_CA_FILE`. Khi chạy Compose, cần bổ sung cả biến môi trường lẫn volume mount cho tệp CA trong cấu hình triển khai.
+
+## Triển khai từ GitHub Actions
+
+Workflow [gateway.yml](../.github/workflows/gateway.yml) chạy kiểm thử khi push lên `main` hoặc tạo pull request. Job triển khai staging chỉ chạy khi khởi chạy thủ công, bật `deploy` trên nhánh `main` và job kiểm thử đã thành công.
+
+Runner staging cần nhãn `sentinel-staging`, môi trường GitHub `staging`, Docker, Python, OpenSSL và thư mục `/opt/sentinel` đã khởi tạo khóa cùng cấu hình. Job chép bản mã đã kiểm thử vào thư mục này và chạy `infra/https.sh`. Sao lưu trước khi nâng cấp.
+
+## Sao lưu và phục hồi
+
+Bước khởi tạo hiện tại tạo bảng tài khoản, thêm cột xét duyệt và cập nhật trigger trong giao dịch. Dự án chưa có bộ migration quản lý đầy đủ việc nâng cấp giữa các phiên bản.
+
+Để sao lưu nhất quán, dừng nguồn yêu cầu mới, đợi các công việc đang gửi hoàn tất rồi dừng dịch vụ ghi. Ví dụ dưới đây dành cho project HTTPS.
 
 ```sh
 umask 077
@@ -116,4 +186,8 @@ cp -R .local/https-witness "$dir/"
 bash infra/https.sh
 ```
 
-Giữ bản sao được mã hóa ở nơi tách quyền và sao lưu riêng cấu hình bí mật. Khi phục hồi, tạo DB trống với các role tương ứng, dùng `pg_restore --exit-on-error` rồi kiểm tra đầu sổ, số dư, biên nhận, mốc đối chứng, khóa ký và các yêu cầu chưa rõ kết quả trước khi mở lại. Không chép đè lên DB đang hoạt động. Phiên Redis cũ cần bị thu hồi. Bài thử tự động phục hồi hai DB tạm và so sánh dữ liệu, chưa thực hiện diễn tập mất toàn bộ máy chủ.
+Lưu bản sao dữ liệu ở nơi được mã hóa và tách quyền truy cập. Sao lưu cấu hình bí mật cùng bộ khóa theo quy trình riêng.
+
+Khi phục hồi, tạo cơ sở dữ liệu trống với các role tương ứng rồi chạy `pg_restore --exit-on-error`. Trước khi mở lại nguồn yêu cầu, kiểm tra đầu sổ, số dư, biên nhận, mốc đối chứng, khóa ký và các thao tác chưa rõ kết quả. Thu hồi các phiên Redis cũ.
+
+Bộ kiểm thử đã phục hồi hai cơ sở dữ liệu tạm và đối chiếu dữ liệu. Chưa diễn tập khôi phục toàn bộ máy chủ. Không dùng bản sao lưu để ghi đè cơ sở dữ liệu đang hoạt động.

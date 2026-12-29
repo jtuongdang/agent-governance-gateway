@@ -1,17 +1,19 @@
-# Sơ đồ AI Agent Governance Gateway
+# Sentinel · Sơ đồ hệ thống
 
 [Mở 25 trang trong draw.io](Agent-Governance-Gateway.drawio) · [Xem PDF khổ A3](output/pdf/Agent-Governance-Gateway.pdf) · [Tải 25 tệp draw.io riêng](Drawio-tung-so-do.zip)
 
-Số trang dưới đây trùng với thứ tự tab trong draw.io và trang trong PDF. Chọn tên sơ đồ để mở ảnh PNG. Khi in, chọn khổ A3 và để máy in tự xoay trang.
+Bộ tài liệu gồm 25 sơ đồ use case, activity, sequence, ERD và class cho luồng quản trị đơn hàng. Số trang trong bảng trùng với tab draw.io và trang PDF. Chọn tên sơ đồ để xem ảnh PNG, hoặc tải tệp draw.io để chỉnh sửa. Bản PDF dùng khổ A3.
 
-## Theo dõi một yêu cầu hoàn tiền
+Sơ đồ mô tả cơ chế kiểm soát và thực thi công cụ của Gateway. Các màn hình quản trị tài khoản, OIDC và bước duyệt cấp hai được mô tả trong [hướng dẫn vận hành](../OPERATIONS.md) và mã nguồn, chưa có sơ đồ riêng trong bộ này.
+
+## Luồng hoàn tiền
 
 1. Xem [ai có thể đề nghị hoàn tiền](png/UC_02_DonHang.png) và [ai có thể duyệt](png/UC_03_PheDuyet.png).
 2. Theo dõi [cách Gateway quyết định có cần duyệt](png/AD_03_CongCu.png). Nhánh `REQUIRE_APPROVAL` tạo phiếu và trả mã 202.
 3. Xem [cách xử lý hai người cùng thao tác trên một phiếu](png/SD_04_XetDuyet.png) và [cách tìm lại biên nhận khi mất phản hồi](png/SD_05_HoanTien.png).
 4. Đối chiếu `operation_id`, `ticket_id` và `downstream_key` trong [dữ liệu quản trị](png/ERD_01_Governance.png) và [dữ liệu đơn hàng](png/ERD_02_Business.png).
 
-## Danh mục
+## Danh mục sơ đồ
 
 | Trang | Mã | Loại sơ đồ | Xem ảnh |
 | ---: | --- | --- | --- |
@@ -41,16 +43,16 @@ Số trang dưới đây trùng với thứ tự tab trong draw.io và trang tro
 | 24 | ERD 02 | ERD | [Dữ liệu đơn hàng • business](png/ERD_02_Business.png) |
 | 25 | CD 01 | Class | [Biểu đồ lớp toàn hệ thống](png/CD_01_ToanHeThong.png) |
 
-## Cách đọc
+## Quy ước ký hiệu
 
 - **Use Case** dùng sơ đồ tổng quát và năm sơ đồ phân hệ. Mũi tên `«include»` trỏ đến hành vi bắt buộc. Mũi tên `«extend»` trỏ về ca sử dụng được mở rộng.
 - **Activity** dùng chấm đen cho điểm bắt đầu, vòng tròn có chấm đen cho điểm kết thúc, hình thoi cho quyết định và dấu ngoặc vuông cho điều kiện rẽ nhánh.
-- **Sequence** mô tả thông điệp giữa các bên. Tên thông điệp có thể tóm tắt nhiều lệnh nội bộ. Khung `par` trong SD 03 cho thấy API chờ kết quả trong lúc worker thực thi. SD 05 đi theo tình huống hoàn tiền thành công, kể cả khi phải tra lại biên nhận sau khi mất phản hồi.
+- **Sequence** mô tả thông điệp giữa các bên. Tên thông điệp có thể tóm tắt nhiều lệnh nội bộ. Khung `par` trong SD 03 cho thấy API chờ kết quả trong lúc worker thực thi. SD 05 mô tả hoàn tiền và tra lại biên nhận khi mất phản hồi.
 - **ERD** dùng kiểu bảng của sơ đồ lớp và ký hiệu chân quạ. `PK` là khóa chính, `FK` là khóa ngoại, `UQ` là ràng buộc duy nhất và `?` là cột có thể nhận NULL. Các đường nối biểu diễn khóa ngoại trong từng cơ sở dữ liệu. Hai dịch vụ trao đổi mã phiếu qua HTTP.
 - **Class** trình bày các lớp chính của Gateway .NET. Các ô `«enumeration»` liệt kê giá trị nghiệp vụ của những trường được lưu dưới dạng chuỗi. Thuộc tính `version` kế thừa từ `Versioned` được ghi trực tiếp trong từng lớp có sử dụng.
 
-Trong ERD quản trị, `execution_results.ticket_id` là khóa ngoại cho phép NULL và có thể lặp. Trong luồng nghiệp vụ, mỗi phiếu gắn với một thao tác và mỗi thao tác có tối đa một công việc nhờ ràng buộc duy nhất trên `operation_id`. Vì vậy sơ đồ lớp thể hiện tối đa một công việc cho mỗi phiếu.
+Trong ERD quản trị, `execution_results.ticket_id` là khóa ngoại cho phép NULL và có thể lặp. Trong luồng nghiệp vụ, mỗi phiếu gắn với một thao tác và mỗi thao tác có tối đa một công việc nhờ ràng buộc duy nhất trên `operation_id`. Sơ đồ lớp biểu diễn quan hệ nghiệp vụ này bằng tối đa một công việc cho mỗi phiếu.
 
-## Đối chiếu với dự án
+## Mã nguồn liên quan
 
 [Kiến trúc hệ thống](../../ARCHITECTURE.md) · [Hợp đồng API](../../contracts/gateway.openapi.yaml) · [Mô hình miền](../../gateway-api/src/Gateway.Domain/) · [Xử lý và lưu trữ](../../gateway-api/src/Gateway.Infrastructure/) · [Dịch vụ đơn hàng](../../mock-downstream-api/Program.cs)

@@ -2,12 +2,14 @@ openapi: 3.0.3
 info:
   title: Order and billing service
   version: 1.0.0
+  description: Internal order service for the demonstration environment. Accepts signed Gateway requests and stores execution receipts.
 servers:
 - url: http://mock-downstream-api:8080
 paths:
   /internal/orders/{id}:
     get:
       operationId: order
+      summary: Read order data, authorization metadata or an execution receipt
       security:
       - Bearer: []
       parameters:
@@ -44,7 +46,7 @@ paths:
           type: string
       responses:
         '200':
-          description: Result
+          description: Order data, metadata or receipt selected by the view parameter
           content:
             application/json:
               schema:
@@ -68,6 +70,7 @@ paths:
   /internal/orders/{id}/notes:
     post:
       operationId: note
+      summary: Append an order note
       security:
       - Bearer: []
       parameters:
@@ -118,7 +121,7 @@ paths:
               - text
       responses:
         '200':
-          description: Result
+          description: Note recorded or the result of the same request returned
           content:
             application/json:
               schema:
@@ -142,6 +145,7 @@ paths:
   /internal/orders/{id}/refund:
     post:
       operationId: refund
+      summary: Record a refund against an order
       security:
       - Bearer: []
       parameters:
@@ -208,7 +212,7 @@ paths:
               - reason_code
       responses:
         '200':
-          description: Result
+          description: Refund recorded or the result of the same request returned
           content:
             application/json:
               schema:
@@ -237,49 +241,49 @@ components:
       bearerFormat: JWT
   responses:
     Error400:
-      description: Invalid input
+      description: Request validation failed
       content:
         application/json:
           schema:
             type: object
     Error401:
-      description: Unauthenticated
+      description: Credentials are missing, invalid or expired
       content:
         application/json:
           schema:
             type: object
     Error403:
-      description: Denied
+      description: The caller or operation does not meet the authorization requirements
       content:
         application/json:
           schema:
             type: object
     Error404:
-      description: Not found
+      description: Resource not found within the caller scope
       content:
         application/json:
           schema:
             type: object
     Error409:
-      description: Conflict
+      description: The request conflicts with the current resource or idempotency state
       content:
         application/json:
           schema:
             type: object
     Error412:
-      description: Stale version
+      description: The supplied resource version is no longer current
       content:
         application/json:
           schema:
             type: object
     Error429:
-      description: Guard blocked
+      description: A request limit or budget was exceeded
       content:
         application/json:
           schema:
             type: object
     Error503:
-      description: Unavailable
+      description: A required service is unavailable
       content:
         application/json:
           schema:

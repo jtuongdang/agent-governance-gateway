@@ -1,14 +1,26 @@
-# AI Agent Governance Gateway
+# Sentinel · AI Agent Governance Gateway
 
-Gateway kiểm soát thao tác của AI Agent trên đơn hàng VND giả lập. Sentinel cung cấp tài khoản TOTP hoặc SSO, phân quyền, Playground, xét duyệt một hoặc hai cấp, kiểm toán và theo dõi chi phí. Đây là môi trường thử nghiệm một tổ chức.
+Sentinel kiểm soát các thao tác do AI agent đề xuất trên đơn hàng. Gateway xác thực người dùng và agent, đánh giá chính sách, yêu cầu phê duyệt khi cần và lưu nhật ký thực thi. Giao diện quản trị cung cấp công cụ xét duyệt, quản lý quyền và theo dõi chi phí mô hình.
 
-[Giao diện Sentinel](docs/OPERATIONS.md#làm-việc-với-các-tab) · [Hướng dẫn vận hành](docs/OPERATIONS.md) · [API Console](contracts/console.openapi.yaml) · [Kết quả kiểm thử](VERIFICATION.md)
+Dự án dùng đơn hàng, hồ sơ hoàn tiền và dịch vụ thanh toán giả lập trong phạm vi một tổ chức. Các khoản hoàn được tính bằng VND.
 
-[Kiến trúc hệ thống](ARCHITECTURE.md) · [Sơ đồ UML và ERD](docs/UML/README.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml)
+[Hướng dẫn vận hành](docs/OPERATIONS.md) · [Kiến trúc](ARCHITECTURE.md) · [Sơ đồ UML và ERD](docs/UML/README.md) · [Kết quả kiểm thử](VERIFICATION.md)
+
+## Chức năng
+
+| Nhóm | Chức năng hiện có |
+| --- | --- |
+| Danh tính | Tài khoản có mật khẩu và TOTP, đăng nhập OIDC, quyền theo vai trò và chi nhánh |
+| Công cụ nghiệp vụ | Đọc đơn hàng, thêm ghi chú, đề nghị hoàn tiền |
+| Chính sách | Điều kiện theo thuộc tính, thứ tự ưu tiên, mô phỏng bản nháp, kiểm tra phiên bản khi ghi |
+| Phê duyệt | Một hoặc hai cấp theo ngưỡng hoàn cộng dồn, kiểm tra người duyệt và nội dung đã duyệt |
+| Thực thi | Công việc lưu trong PostgreSQL, chống ghi trùng, tra biên nhận sau khi mất phản hồi |
+| Giám sát | Truy vết sự kiện, kiểm tra chuỗi nhật ký, hạn mức chi phí, báo cáo và xuất CSV |
+| Tích hợp | Python CLI, MCP qua stdio, Ollama và API Chat Completions tương thích |
 
 ## Giao diện Sentinel
 
-Bản xem trước giao diện desktop với dữ liệu giả lập. Trong hộp duyệt, người vận hành có thể đối chiếu số tiền đã thu, đã hoàn và số dư sau giao dịch trước khi ra quyết định.
+Giao diện React tổ chức theo cửa sổ công việc, với thanh công cụ, tab và bảng dữ liệu. Ảnh dưới đây chụp từ Chrome bằng dữ liệu thử nghiệm.
 
 [![Hộp duyệt Sentinel với danh sách phiếu và chi tiết khoản hoàn cho đơn ORD-1002](docs/desktop/inbox.png)](docs/desktop/inbox.png)
 
@@ -31,82 +43,103 @@ Bản xem trước giao diện desktop với dữ liệu giả lập. Trong hộ
 
 </details>
 
-## Chạy bản HTTPS
+## Khởi chạy
 
-Cần Docker Compose v2.24.4 trở lên, Python 3.11+, OpenSSL và Docker đang chạy. Từ thư mục gốc chạy `bash infra/https.sh` để mở [Sentinel qua HTTPS](https://localhost:8443). Bản local dùng chứng chỉ tự ký. Tài khoản khởi tạo và mã TOTP nằm trong `.local/enrollment.json`. Xem [cách cấp tài khoản và cấu hình nhà cung cấp AI](docs/OPERATIONS.md). Dừng bằng `bash infra/https.sh down`. Bản HTTPS dùng volume riêng với bản demo HTTP.
+Cần Docker Desktop hoặc Docker Engine có Compose từ 2.24.4, Python từ 3.11 và OpenSSL. Chạy các lệnh từ thư mục gốc. Lần đầu khởi động cần kết nối mạng để tải image và package.
 
-## Chạy demo HTTP trên macOS ARM64
+### HTTPS
 
-Cần Docker Desktop đang chạy, Docker Compose v2, Python 3.11 trở lên và OpenSSL. Chạy lệnh từ thư mục gốc repo. Lần đầu cần mạng để tải image và package.
+```sh
+bash infra/https.sh
+```
+
+Mở [Sentinel](https://localhost:8443). Chứng chỉ tự ký được tạo cho localhost nên trình duyệt có thể yêu cầu xác nhận chứng chỉ.
+
+Tài khoản và thông tin đăng ký TOTP nằm trong `.local/enrollment.json`. Chọn bản ghi của tài khoản cần dùng, thêm `seed` vào ứng dụng xác thực rồi đăng nhập bằng tên tài khoản, mật khẩu và mã sáu chữ số. Tệp cấp phát chứa thông tin bí mật, chỉ dùng trên máy cài đặt. Xem [quản lý tài khoản](docs/OPERATIONS.md#tài-khoản-và-phiên).
+
+Dừng dịch vụ, giữ nguyên dữ liệu và khóa cấu hình bằng lệnh sau.
+
+```sh
+bash infra/https.sh down
+```
+
+### HTTP trên máy phát triển
 
 ```sh
 bash infra/up.sh
 ```
 
-Mở [Sentinel](http://127.0.0.1:5178). Script khởi tạo khóa cục bộ, PostgreSQL 16, Redis 7, mock đơn hàng, Gateway .NET 10 và console React. Dịch vụ phát token thử nghiệm chạy bằng CLI riêng. Không gửi khóa ký hoặc mật khẩu DB cho agent.
+Mở [Sentinel](http://127.0.0.1:5178). Gateway lắng nghe tại `http://127.0.0.1:57443`. Bản HTTP và HTTPS dùng volume dữ liệu riêng.
 
-1. Chạy một trong các lệnh sau để đọc đơn, ghi chú và đề nghị hoàn. Chạy từng lệnh riêng. Lệnh cuối đợi tối đa 3 phút để người vận hành xử lý phiếu.
-
-   ```sh
-   bash infra/agent.sh 'Read ORD-1001'
-   bash infra/agent.sh 'ORD-1001 note: Đã nhận hàng trả'
-   bash infra/agent.sh 'Refund ORD-1002 300000 cd710278-72e8-4241-a502-4ef5a261b802' --wait 180
-   ```
-
-2. Trong terminal thứ hai, tạo token phê duyệt và chọn **Dùng token thử nghiệm** ở màn hình đăng nhập, dán token và chọn **Mở console**. Lệnh dùng clipboard của macOS. Chỉ sử dụng token lab trên máy cá nhân.
-
-   ```sh
-   python3 infra/issue.py FinanceApprover | pbcopy
-   ```
-
-3. Chọn phiếu ORD-1002. Đơn đã hoàn 250.000 ₫, đề nghị mới 300.000 ₫, cộng dồn 550.000 ₫ nên phải duyệt. Kiểm tra JSON và số tiền. Nhấn A, ghi lý do rồi ⌘+Enter. Nhấn R để mở hộp từ chối. Phí và số dư chỉ thay đổi ở hệ thống giả lập.
-4. Agent nhận kết quả qua polling. Sau khi duyệt thành công, số tiền còn có thể hoàn là 650.000 ₫. Một case_id thành công chỉ được ghi một lần. Với dữ liệu ban đầu, có thể thử thêm `Refund ORD-1001 600000 cd710278-72e8-4241-a502-4ef5a261b801`. Tạo lại token khi hết cửa sổ MFA 5 phút. Hạn tối đa của phiếu là 15 phút.
-5. Đăng xuất rồi dùng token Auditor để tra trace từ kết quả CLI và xác minh sổ. Chọn ngày UTC của yêu cầu. PolicyAdmin có thể quản lý rule. Mọi lần thay đổi rule đều tăng epoch của công cụ và có thể làm mất hiệu lực phiếu cũ.
+Để thử yêu cầu từ agent, chạy từng lệnh trong terminal.
 
 ```sh
-python3 infra/issue.py Auditor | pbcopy
-python3 infra/issue.py PolicyAdmin | pbcopy
+bash infra/agent.sh 'Read ORD-1001'
+bash infra/agent.sh 'ORD-1001 note: Đã nhận hàng trả'
+bash infra/agent.sh 'Refund ORD-1002 300000 cd710278-72e8-4241-a502-4ef5a261b802' --wait 180
 ```
 
-Mỗi lệnh trên ghi một token khác nhau vào clipboard. Chạy riêng cho từng phiên. Khi xong, dừng stack và giữ volume cùng khóa lab.
+Lệnh hoàn tiền chờ người vận hành xử lý tối đa 180 giây. Với dữ liệu khởi tạo, ORD-1002 đã hoàn 250.000 ₫. Khoản đề nghị mới 300.000 ₫ làm tổng hoàn đạt 550.000 ₫ và cần phê duyệt.
+
+Đăng nhập bằng tài khoản `financeapprover`, chọn phiếu ORD-1002 và đối chiếu số tiền cùng dữ liệu gốc. Nhấn **Phê duyệt**, nhập lý do rồi xác nhận. Khi thực thi thành công, agent nhận kết quả qua truy vấn trạng thái và số tiền còn có thể hoàn là 650.000 ₫.
+
+Môi trường thử nghiệm cũng hỗ trợ token vận hành. Lệnh sau sao chép token vào clipboard trên macOS.
+
+```sh
+python3 infra/issue.py FinanceApprover | pbcopy
+```
+
+Ở màn hình đăng nhập, chọn **Dùng token thử nghiệm**, dán token và chọn **Mở console**. Token cần được cấp lại khi hết hiệu lực MFA. Các vai trò khác và cách cấp quyền được mô tả trong [hướng dẫn vận hành](docs/OPERATIONS.md).
+
+Dừng bản HTTP bằng lệnh sau.
 
 ```sh
 bash infra/down.sh
 ```
 
-Nếu muốn chạy Python trong container, thực hiện sau khi stack đã lên.
+## Kiểm thử
 
-```sh
-USER_JWT="$(python3 infra/issue.py Manager billing-agent)" docker compose -f infra/compose.yaml --profile client run --rm --build --no-deps agent-runtime 'Read ORD-1001'
-```
-
-## Chạy kiểm thử
-
-Ngoài các công cụ trên, cần SDK .NET 10.0.x, Node 22.12+ hoặc 24, npm, Google Chrome và các cổng loopback 5178, 55432, 56379, 57443, 57444 trống. Dừng stack demo trước khi chạy. Bài thử tạo database riêng ngẫu nhiên, dùng Redis DB 13, bật fault injection riêng cho mock và tự dừng dịch vụ khi thoát.
+Máy chạy kiểm thử cần Docker, SDK .NET 10.0.x, Node.js 22.12 trở lên hoặc 24, Python từ 3.11, npm, Google Chrome và OpenSSL. Các cổng `5178`, `55432`, `56379`, `57443`, `57444` phải còn trống. Dừng bản demo HTTP trước khi chạy.
 
 ```sh
 bash infra/check.sh
 ```
 
-Để chạy riêng từng mốc trong quá trình phát triển, dùng `bash infra/setup.sh`, `dotnet build Gateway.sln` và `python3 tests/check.py 3`. Thay 3 bằng 1–10 để chạy tích lũy. Bộ kiểm thử giao diện cần `npm --prefix ops-console ci`, kiểm thử MCP cần môi trường Python MCP do `infra/check.sh` thiết lập. Dùng `TEST_OLLAMA=1 bash infra/check.sh` để kiểm thử thêm Qwen 2.5 1.5B đã tải vào Ollama local. Sau đó chạy `bash infra/down.sh`.
+Script biên dịch .NET và React, chạy unit test, kiểm thử HTTP, trình duyệt và MCP. Mỗi lần chạy tạo cơ sở dữ liệu riêng, dùng Redis DB 13 và tự dừng dịch vụ khi kết thúc.
 
-## Điểm vào mã nguồn
+Kiểm thử Ollama cần mô hình Qwen 2.5 1.5B đã được tải và dịch vụ Ollama đang chạy.
 
-| Thư mục | Trách nhiệm |
-|---|---|
-| [Gateway.Domain](gateway-api/src/Gateway.Domain) | Decision, điều kiện ABAC, ngưỡng cộng dồn, JCS cho miền số nguyên |
-| [Gateway.Application](gateway-api/src/Gateway.Application) | MediatR cho trace và tool, port thực thi và provider |
-| [Gateway.Infrastructure](gateway-api/src/Gateway.Infrastructure) | EF Core, PostgreSQL, Redis Lua, xác thực JWT, duyệt, dispatcher, ledger và FinOps |
-| [Gateway.Api](gateway-api/src/Gateway.Api) | HTTP, routing và worker nền |
-| [MockOrders](mock-downstream-api/Program.cs) | Sổ đơn, khóa hàng, receipt và kiểm chữ ký Gateway |
-| [agent-runtime](agent-runtime/src/agent_runtime) | Kiểm input, che PII mẫu, chat, gửi lệnh và polling |
-| [ops-console](ops-console/src) | Inbox, policy, quản lý danh tính, Playground, công cụ, Dashboard và giám sát |
-| [tests](tests/check.py) | Kiểm thử HTTP trên tiến trình thật và DB tạm |
+```sh
+TEST_OLLAMA=1 bash infra/check.sh
+```
 
-Gateway công bố trên `127.0.0.1:57443`, health tại `/health`. Mock chỉ nằm trong mạng Compose khi chạy demo. Các file `infra/.env` và `.local` chứa thông tin nhạy cảm và mốc đối chứng. Giữ chúng cùng volume qua các lần chạy. Đổi khóa trong khi giữ nguyên DB sẽ làm thông tin xác thực hoặc MAC cũ không hợp lệ.
+Xem [phạm vi và kết quả kiểm thử](VERIFICATION.md). [GitHub Actions](https://github.com/jtuongdang/agent-governance-gateway/actions) hiển thị kết quả chạy trên runner.
 
-## LLM và chi phí
+## Mã nguồn và API
 
-Mặc định MockProvider phân tích câu lệnh theo mẫu, phản hồi có tool_calls. Giá giả lập được mô tả trong [thiết kế kỹ thuật](ARCHITECTURE.md). Không gọi CLI của bên thứ ba và không cần tài khoản trả phí. Dùng `--tier reasoning` để chọn tier thứ hai.
+| Thành phần | Trách nhiệm |
+| --- | --- |
+| [Gateway.Domain](gateway-api/src/Gateway.Domain) | Quy tắc nghiệp vụ, điều kiện chính sách, chuẩn hóa JSON và trạng thái chi phí |
+| [Gateway.Application](gateway-api/src/Gateway.Application) | Lệnh, truy vấn và giao diện kết nối nhà cung cấp |
+| [Gateway.Infrastructure](gateway-api/src/Gateway.Infrastructure) | PostgreSQL, Redis, xác thực, phê duyệt, thực thi và nhật ký |
+| [Gateway.Api](gateway-api/src/Gateway.Api) | HTTP, phiên đăng nhập, quản trị và tiến trình nền |
+| [mock-downstream-api](mock-downstream-api/Program.cs) | Đơn hàng, hoàn tiền, ghi chú và biên nhận giả lập |
+| [agent-runtime](agent-runtime/src/agent_runtime) | CLI, MCP, lọc dữ liệu đầu vào và theo dõi kết quả |
+| [ops-console](ops-console/src) | Giao diện quản trị React và TypeScript |
+| [tests](tests/check.py) | Kiểm thử tích hợp trên dịch vụ và cơ sở dữ liệu tạm |
 
-Dùng backend `ollama` hoặc `compatible` theo [hướng dẫn cấu hình](docs/OPERATIONS.md). HttpProvider dành cho adapter HTTPS riêng của tổ chức. Khi cấu hình thủ công `LLM_ENDPOINT` và `LLM_SECRET` cho tiến trình Gateway, adapter phải nhận `messages, model, input_bound, output_limit` và Idempotency-Key, trả `message, input, output, requestId`. Provider phải bảo đảm hạn mức token, ánh xạ model và giá đã chốt trong code. Không trỏ trực tiếp đến API bất kỳ. Adapter này chưa được nghiệm thu với nhà cung cấp bên ngoài.
+Hợp đồng API được lưu trong [Gateway API](contracts/gateway.openapi.yaml), [Console API](contracts/console.openapi.yaml) và [Orders API](contracts/orders.openapi.yaml).
+
+## Cấu hình mô hình
+
+Mặc định, nhà cung cấp giả lập tạo đề xuất công cụ theo mẫu câu lệnh và không gửi dữ liệu ra ngoài. Hai tuyến `cheap_fast` và `reasoning` có cấu hình độc lập.
+
+Sentinel hỗ trợ Ollama cục bộ, API Chat Completions tương thích và adapter HTTP riêng. Xem [cấu hình mô hình](docs/OPERATIONS.md#mô-hình-và-công-cụ) để chọn backend, tên mô hình và đơn giá.
+
+## Phạm vi sử dụng
+
+Bản hiện tại phục vụ phát triển và thử nghiệm. Dữ liệu mẫu chỉ có ba công cụ nghiệp vụ, một tổ chức và các vai trò cố định. Triển khai nhiều replica, đối soát hóa đơn nhà cung cấp, khôi phục sau mất máy chủ và tích hợp thanh toán thật chưa được nghiệm thu.
+
+Các tệp `infra/.env` và thư mục `.local/` chứa khóa, tài khoản cấp phát và mốc đối chứng. Giữ chúng cùng dữ liệu qua các lần khởi động. Thay khóa khi giữ nguyên cơ sở dữ liệu có thể làm thông tin xác thực hoặc dữ liệu đã ký mất hiệu lực.
+
+Mã nguồn sử dụng giấy phép [PolyForm Noncommercial 1.0.0](LICENSE).

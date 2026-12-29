@@ -1,9 +1,19 @@
-# AI Agent Governance Gateway — Technical Design Document
+# Kiến trúc và thiết kế kỹ thuật
 
-**Thiết kế kỹ thuật ban đầu · Phiên bản 1.0**
-Phạm vi là một tổ chức có nhiều chi nhánh, một nguồn danh tính, một vùng ghi dữ liệu, một loại tiền hoàn (VND). Các giá trị hạn mức, thời gian và vai trò dưới đây là đề xuất để kiểm thử MVP. Phần 7 lưu kế hoạch triển khai và tiêu chí nghiệm thu ban đầu. Xem [hướng dẫn vận hành](docs/OPERATIONS.md) và [kết quả kiểm thử](VERIFICATION.md) để đối chiếu với bản hiện hành.
+Tài liệu mô tả ranh giới dịch vụ, quy tắc nghiệp vụ và đặc tả kỹ thuật của Sentinel. Phạm vi dữ liệu là một tổ chức, nhiều chi nhánh và khoản hoàn bằng VND.
 
-## 1. System Architecture & Flows
+Phần 1 trình bày mô hình thiết kế. Phần 2, 6 và 7 cập nhật tổ chức mã nguồn, giao diện và cách kiểm tra bản hiện hành. Phần 3–5 giữ đặc tả chi tiết ban đầu về lưu trữ, API và xử lý sự cố. Những yêu cầu này không đồng nghĩa với kết quả nghiệm thu. Khi tích hợp, đối chiếu [OpenAPI](contracts/gateway.openapi.yaml), [Console API](contracts/console.openapi.yaml), [sơ đồ dữ liệu](docs/UML/README.md) và mã nguồn.
+
+| Nội dung | Bản hiện hành |
+| --- | --- |
+| Nền tảng | .NET 10, React và TypeScript, Python từ 3.11, PostgreSQL 16, Redis 7 |
+| Đăng nhập | Mật khẩu và TOTP, OIDC hoặc token thử nghiệm |
+| Phê duyệt | Một cấp khi tổng hoàn vượt 500.000 ₫, hai cấp khi vượt 1.000.000 ₫ |
+| Công cụ | Đọc đơn hàng, thêm ghi chú và hoàn tiền trên dịch vụ giả lập |
+| Nhật ký | Chuỗi hash và mốc đối chứng bằng tệp cùng miền quản trị |
+| Kiểm chứng | Kiểm thử cục bộ được ghi trong [biên bản nghiệm thu](VERIFICATION.md), CI được theo dõi riêng |
+
+## 1. Thành phần và luồng xử lý
 
 ### 1.1. Quyết định nghiệp vụ cần bảo vệ
 
@@ -26,8 +36,8 @@ flowchart LR
   U[Nhân viên] --> A[agent-runtime Python 3.11+]
   H[Người duyệt và kiểm toán] --> C[ops-console React + TS]
   I[IdP và danh mục quyền] -->|JWT và quyền hiện hành| G
-  A -->|Agent key + JWT ủy quyền| G[gateway-api ASP.NET Core 8]
-  C -->|JWT người vận hành| G
+  A -->|Agent key + JWT ủy quyền| G[gateway-api ASP.NET Core 10]
+  C -->|Phiên đăng nhập hoặc token vận hành| G
   G --> P[(PostgreSQL 16 governance)]
   G --> R[(Redis 7)]
   G --> L[LLM adapter mock hoặc thật]
@@ -40,11 +50,19 @@ flowchart LR
   K --> W
 ```
 
-- **AI plane.** Runtime lọc PII, đánh dấu prompt đáng ngờ, gọi LLM qua Gateway, kiểm schema tool, gửi đề nghị và poll. Adapter HTTP gắn key và JWT ngoài ngữ cảnh model. Model chỉ nhận các trường đã lọc. Khi nhận 202, dừng vòng tool cho thao tác đó. Runtime không kết nối DB, Redis, dịch vụ đơn hàng hay nhà cung cấp LLM trực tiếp.
-- **Control plane.** ASP.NET Core 8 nhận HTTP. MediatR xử lý lệnh và truy vấn. Domain quyết định chính sách và chuyển trạng thái. EF Core/Npgsql lưu dữ liệu. BackgroundService dùng chính bảng công việc bền vững trong PostgreSQL. Nhiều replica cùng chạy được. Chỉ Gateway chọn adapter, URI và credential theo cấu hình vận hành.
-- **Business plane.** Mock là dịch vụ ASP.NET Core Minimal API độc lập. Gateway chỉ có quyền gọi ba route nội bộ. Mock sở hữu trạng thái đơn, sổ hoàn tiền, ghi chú và biên nhận. Hai database dùng chung instance local nhưng khác owner và role, cấm truy cập chéo.
-- **Vận hành.** Compose dùng image đa kiến trúc `postgres:16`, `redis:7`, volume riêng, healthcheck, mạng nội bộ cho DB/Redis/mock. Chỉ publish UI và Gateway lên loopback. Dev dùng issuer thử nghiệm và file secret mount chỉ đọc nằm ngoài Git. Môi trường thật dùng TLS, mTLS nội bộ, kho khóa và mạng chặn egress ngoài allowlist. Mock chỉ giữ khóa công khai để xác minh lệnh của Gateway. Cấu hình dev không được nạp ở production.
-- **Giới hạn nền tảng.** Giữ .NET 8 theo đề bài cho lab. Microsoft ghi ngày kết thúc hỗ trợ là 10/11/2026. Trước khi triển khai thật cần chuyển sang bản còn được hỗ trợ và chạy lại kiểm thử tương thích EF, Npgsql và JWT. [Vòng đời .NET của Microsoft](https://learn.microsoft.com/en-us/lifecycle/products/microsoft-net-and-net-core).
+| Thành phần | Trách nhiệm và quyền truy cập |
+| --- | --- |
+| Runtime Python | Lọc dữ liệu đầu vào, gọi mô hình qua Gateway, kiểm tra đề xuất công cụ và theo dõi kết quả. Không truy cập trực tiếp PostgreSQL, Redis hoặc dịch vụ đơn hàng |
+| Gateway | Xác thực hai danh tính, đánh giá chính sách, lưu yêu cầu, quản lý công việc và gọi adapter đã cấu hình |
+| Giao diện quản trị | Đăng nhập, xét duyệt, quản lý danh tính và chính sách, xem nhật ký và chi phí |
+| Dịch vụ đơn hàng | Sở hữu đơn, ghi chú, sổ hoàn và biên nhận. Kiểm tra chữ ký lệnh, phiên bản đơn và số dư trước khi ghi |
+| PostgreSQL | Lưu dữ liệu quản trị và nghiệp vụ trong hai cơ sở dữ liệu có role riêng |
+| Redis | Lưu phiên, khóa ngắn hạn và bộ đếm giới hạn |
+| Kho đối chứng | Thiết kế yêu cầu tách quyền quản trị. Bản thử nghiệm dùng tệp cục bộ có xác thực HMAC |
+
+Gateway sử dụng MediatR cho tạo trace và thực thi công cụ. Các route quản trị gọi dịch vụ trực tiếp. Công việc nền lưu trong PostgreSQL để có thể nhận lại sau khi tiến trình dừng.
+
+Compose công bố giao diện và API trên loopback trong bản HTTP. Bản HTTPS chỉ công bố Nginx và Prometheus. Dịch vụ nội bộ giao tiếp trong mạng Compose. mTLS, kho khóa ngoài và vận hành nhiều replica chưa được nghiệm thu.
 
 ### 1.3. Danh tính, ủy quyền và phân quyền
 
@@ -63,7 +81,7 @@ flowchart LR
 | Auditor | `audit.read`, `audit.verify`, `finops.read` | Toàn tổ chức, nội dung đã che PII, chỉ đọc |
 | Admin | Quyền cấp tường minh như Manager trong fixture | Không được miễn điều kiện tài nguyên hoặc tự duyệt |
 
-Quyền được kiểm độc lập với tên role. Một tài khoản có nhiều quyền vẫn phải qua kiểm tra tách nhiệm vụ. MVP cấp đúng một role chính. Thiết kế dùng một người duyệt độc lập cho mỗi phiếu. Duyệt hai cấp và liên tổ chức cần mô hình khác.
+Quyền được kiểm độc lập với tên vai trò. Một tài khoản có nhiều quyền vẫn phải qua kiểm tra tách nhiệm vụ. Mỗi tài khoản có một vai trò chính. Với tổng hoàn vượt 1.000.000 ₫, bản hiện hành yêu cầu FinanceApprover duyệt trước và FinanceLead duyệt cuối. Các vai trò bổ sung được định nghĩa trong [cấu hình người dùng](infra/users.json).
 
 ### 1.4. Chính sách có thứ tự và giới hạn bất biến
 
@@ -71,12 +89,12 @@ Quyền được kiểm độc lập với tên role. Một tài khoản có nhi
 
 **Thứ tự quyết định**
 
-1. Xác thực, kiểm schema và scope. Thiếu scope hoặc sai ABAC trả `DENY/FORBIDDEN` với `policy_id=null` và `reason_code` của rào chắn. Sai cú pháp trả 400. Lỗi phụ thuộc trả 503, không thi hành.
+1. Xác thực, kiểm schema và scope. Thiếu scope hoặc sai ABAC trả `DENY/FORBIDDEN` với `policy_id=null` và `reason_code` của kiểm tra bắt buộc. Sai cú pháp trả 400. Lỗi phụ thuộc trả 503, không thi hành.
 2. Đơn phải ở trạng thái cho phép. Chỉ hoàn đơn `PAID` hoặc `PARTIALLY_REFUNDED` về phương thức thanh toán ban đầu. `amount` nguyên dương, VND, tối đa `paid_amount − refunded_amount`. Tính `resource.projected_refund = refunded_amount + args.amount` trên số nguyên có kiểm tràn. Đơn hủy hoặc đã hoàn hết bị từ chối hoàn. Ghi chú chỉ áp dụng cho đơn chưa hủy.
 3. Lấy một snapshot policy đang bật cho tool theo `priority DESC, policy_id ASC`. Ưu tiên là duy nhất trong tập đang bật của mỗi tool. Chọn quy tắc khớp đầu tiên. Không khớp trả `DENY/FORBIDDEN, policy_id=null, reason_code=DEFAULT_DENY`. DENY luôn giữ nguyên. Nếu quy tắc cho phép hoàn mà tổng sau hoàn vượt 500.000 ₫, nâng kết quả tối thiểu thành `REQUIRE_APPROVAL/HIGH_RISK`, giữ ID quy tắc và ghi `CUMULATIVE_FLOOR`. Admin không hạ được ngưỡng này qua CRUD.
 4. Lưu decision, tier, ID và version policy, phiên bản registry, phiên bản đơn, đầu vào liên quan và lý do. Cập nhật policy làm tăng epoch của tool trong cùng giao dịch. Phiếu cũ có epoch khác phải yêu cầu lại dù kết quả đánh giá mới trùng.
 
-| ID mẫu | Tool | Priority | Điều kiện sau rào chắn | Kết quả |
+| ID mẫu | Tool | Priority | Điều kiện sau kiểm tra bắt buộc | Kết quả |
 |---|---|---:|---|---|
 | `p-read` | orders.read | 100 | `resource.branch` thuộc [HCM,HN] của fixture, đã kiểm trùng user | ALLOW · READ_ONLY |
 | `p-note` | orders.note | 100 | `resource.status` thuộc PAID, PARTIALLY_REFUNDED, REFUNDED | ALLOW · LOW_MUTATION |
@@ -85,7 +103,7 @@ Quyền được kiểm độc lập với tên role. Một tài khoản có nhi
 
 Ví dụ kiểm thử với số dư đủ và không có lần hoàn trước. 500.000 được tự động xử lý. 500.001 cần duyệt. Thiếu scope luôn bị chặn kể cả với 1 ₫. Quy tắc bổ sung `args.amount > 1000000` với DENY ưu tiên 400 sẽ chặn trước `p-review`. Đây là ví dụ CRUD, không bật mặc định.
 
-### 1.5. Auto-Allow
+### 1.5. Thực thi tự động
 
 ```mermaid
 sequenceDiagram
@@ -121,7 +139,7 @@ sequenceDiagram
 
 Đọc metadata là thao tác phục vụ kiểm quyền, không trả dữ liệu cho agent. Adapter đọc chi tiết dùng GET có điều kiện theo version. Nếu policy từ chối, chỉ ghi quyết định và audit, trả 403. Cả hai nhánh dùng chung pipeline thực thi. Client ngắt kết nối sau commit không hủy công việc.
 
-### 1.6. HITL Pause → Approve → Execute
+### 1.6. Chờ duyệt và thực thi
 
 ```mermaid
 sequenceDiagram
@@ -163,169 +181,57 @@ sequenceDiagram
 
 Người duyệt quyết định trên đúng snapshot đã xem. Gateway tự gọi dịch vụ nội bộ. Agent không có endpoint kích hoạt phiếu đã duyệt. Chọn polling cho MVP, không nhận callback URL tùy ý.
 
+## 2. Tổ chức mã nguồn
 
-## 2. Monorepo Structure
-
-Cấu trúc mã nguồn dự kiến của bản MVP. Mỗi đường dẫn dưới đây là thiết kế dự kiến. File cấu hình cục bộ có bí mật, thư mục build và dependency cache nằm ngoài Git.
+Các thư mục chính trong repository hiện hành.
 
 ```text
 agent-governance-gateway/
-├── ARCHITECTURE.md
 ├── README.md
-├── .gitignore
+├── ARCHITECTURE.md
+├── VERIFICATION.md
 ├── Gateway.sln
-├── contracts/
-│   ├── gateway.openapi.yaml
-│   ├── orders.openapi.yaml
-│   └── fixtures/
-│       ├── canonical.json
-│       ├── policies.json
-│       └── orders.json
+├── contracts/                  # Gateway, Console và Orders API
 ├── gateway-api/
-│   ├── Dockerfile
 │   ├── src/
-│   │   ├── Gateway.Domain/
-│   │   │   ├── Gateway.Domain.csproj
-│   │   │   ├── Identity/Delegation.cs
-│   │   │   ├── Policies/
-│   │   │   │   ├── Predicate.cs
-│   │   │   │   ├── RiskEngine.cs
-│   │   │   │   └── RefundRules.cs
-│   │   │   ├── Approvals/Ticket.cs
-│   │   │   ├── Execution/Operation.cs
-│   │   │   ├── Audit/LedgerEntry.cs
-│   │   │   └── FinOps/Cost.cs
-│   │   ├── Gateway.Application/
-│   │   │   ├── Gateway.Application.csproj
-│   │   │   ├── Ports/
-│   │   │   │   ├── IOrders.cs
-│   │   │   │   ├── IStore.cs
-│   │   │   │   ├── IGuards.cs
-│   │   │   │   ├── IIntegrity.cs
-│   │   │   │   └── ILlmProvider.cs
-│   │   │   ├── Behaviors/AuthorizationBehavior.cs
-│   │   │   ├── Traces/CreateTrace.cs
-│   │   │   ├── Tools/ExecuteTool.cs
-│   │   │   ├── Execution/
-│   │   │   │   ├── Dispatch.cs
-│   │   │   │   ├── Reconcile.cs
-│   │   │   │   └── GetOperation.cs
-│   │   │   ├── Approvals/
-│   │   │   │   ├── DecideTicket.cs
-│   │   │   │   ├── ExpireTickets.cs
-│   │   │   │   └── QueryTickets.cs
-│   │   │   ├── Policies/ManagePolicies.cs
-│   │   │   ├── Audit/
-│   │   │   │   ├── VerifyLedger.cs
-│   │   │   │   └── GetTrace.cs
-│   │   │   └── FinOps/
-│   │   │       ├── Chat.cs
-│   │   │       └── GetSpend.cs
+│   │   ├── Gateway.Domain/     # Quy tắc, trạng thái, chuẩn hóa JSON
+│   │   ├── Gateway.Application/ # Lệnh, truy vấn và giao diện provider
 │   │   ├── Gateway.Infrastructure/
-│   │   │   ├── Gateway.Infrastructure.csproj
-│   │   │   ├── Persistence/
-│   │   │   │   ├── GatewayDbContext.cs
-│   │   │   │   ├── EntityMappings.cs
-│   │   │   │   ├── JobStore.cs
-│   │   │   │   ├── Migrations/
-│   │   │   │   └── Seed.cs
-│   │   │   ├── Security/
-│   │   │   │   ├── CanonicalJson.cs
-│   │   │   │   ├── EnvelopeMac.cs
-│   │   │   │   └── AgentAuthenticator.cs
-│   │   │   ├── Redis/
-│   │   │   │   ├── Guards.cs
-│   │   │   │   ├── lock.lua
-│   │   │   │   ├── budget.lua
-│   │   │   │   └── loop.lua
-│   │   │   ├── Orders/OrdersClient.cs
-│   │   │   ├── Audit/
-│   │   │   │   ├── LedgerWriter.cs
-│   │   │   │   └── CheckpointStore.cs
-│   │   │   └── Llm/
-│   │   │       ├── Router.cs
-│   │   │       ├── MockProvider.cs
-│   │   │       └── HttpProvider.cs
-│   │   └── Gateway.Api/
-│   │       ├── Gateway.Api.csproj
-│   │       ├── Program.cs
-│   │       ├── Authentication/DualIdentity.cs
-│   │       ├── Endpoints/
-│   │       │   ├── Tools.cs
-│   │       │   ├── Approvals.cs
-│   │       │   ├── Policies.cs
-│   │       │   ├── Audit.cs
-│   │       │   └── Llm.cs
-│   │       └── Workers/
-│   │           ├── DispatchWorker.cs
-│   │           ├── ExpiryWorker.cs
-│   │           ├── CheckpointWorker.cs
-│   │           └── SettlementWorker.cs
-│   └── tests/
-│       ├── Gateway.UnitTests/
-│       │   ├── Gateway.UnitTests.csproj
-│       │   └── RiskTests.cs
-│       └── Gateway.IntegrationTests/
-│           ├── Gateway.IntegrationTests.csproj
-│           ├── TestHost.cs
-│           ├── FoundationTests.cs
-│           ├── ToolTests.cs
-│           ├── ApprovalTests.cs
-│           └── LedgerBudgetTests.cs
+│   │   └── Gateway.Api/        # HTTP, phiên và tiến trình nền
+│   └── tests/Gateway.UnitTests/
+├── mock-downstream-api/        # Dịch vụ đơn hàng giả lập
 ├── agent-runtime/
-│   ├── Dockerfile
-│   ├── pyproject.toml
-│   ├── src/agent_runtime/
-│   │   ├── __init__.py
-│   │   ├── domain/intent.py
-│   │   ├── application/run.py
-│   │   ├── guardrails/redact.py
-│   │   ├── guardrails/injection.py
-│   │   ├── adapters/gateway.py
-│   │   └── cli.py
-│   └── tests/test_runtime.py
-├── mock-downstream-api/
-│   ├── Dockerfile
-│   ├── MockOrders.csproj
-│   ├── Program.cs
-│   ├── Domain/Order.cs
-│   ├── Application/ApplyOperation.cs
-│   ├── Infrastructure/OrdersDbContext.cs
-│   ├── Infrastructure/Migrations/
-│   └── Api/OrdersEndpoints.cs
+│   └── src/agent_runtime/      # CLI, MCP và bộ lọc đầu vào
 ├── ops-console/
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── index.html
-│   ├── tsconfig.json
-│   ├── vite.config.ts
-│   ├── playwright.config.ts
+│   ├── public/
 │   ├── src/
-│   │   ├── main.tsx
-│   │   ├── api/client.ts
-│   │   ├── auth/session.ts
-│   │   ├── components/DenseTable.tsx
-│   │   ├── approvals/Inbox.tsx
-│   │   ├── approvals/FrozenInspector.tsx
-│   │   ├── policies/Matrix.tsx
-│   │   ├── audit/TraceMonitor.tsx
-│   │   └── styles.css
-│   └── tests/ops.spec.ts
-├── infra/
-│   ├── compose.yaml
-│   ├── .env.example
-│   ├── postgres/init.sql
-│   ├── redis/redis.conf
-│   └── dev/issue-token.sh
-└── tests/
-    ├── conftest.py
-    └── test_business_e2e.py
+│   └── tests/                  # Kịch bản Playwright
+├── infra/                     # Compose, khởi tạo và script vận hành
+├── tests/                     # Kiểm thử tích hợp Python
+├── docs/
+│   ├── OPERATIONS.md
+│   ├── desktop/
+│   └── UML/
+└── .github/workflows/
 ```
 
-**Quy tắc phụ thuộc.** Domain thuần, không đọc đồng hồ hoặc I/O. Application phụ thuộc Domain, xác định port và handler CQRS. Infrastructure phụ thuộc Application và Domain, hiện thực port. Api là composition root, chuyển HTTP và worker thành lệnh MediatR. Controller không truy cập DbContext. Mock dùng module riêng, không import entity Gateway. Console và Python phụ thuộc OpenAPI cùng fixture, không tham chiếu assembly hay dùng chung bí mật. Migration do tài khoản triển khai chạy một lần trước khi nâng replica.
+Domain chứa các quy tắc và kiểu dữ liệu nghiệp vụ. Application định nghĩa lệnh, truy vấn và giao diện kết nối. Infrastructure xử lý lưu trữ, xác thực và giao tiếp ngoài tiến trình. API ghép các thành phần và tiếp nhận HTTP.
 
-## 3. Data Model & Redis Key Design
+Dịch vụ đơn hàng dùng mô hình dữ liệu riêng. Python và React giao tiếp với Gateway qua HTTP. Khóa cục bộ, dependency cache và sản phẩm biên dịch nằm ngoài Git.
+
+| Điểm vào | Nội dung |
+| --- | --- |
+| [Program.cs](gateway-api/src/Gateway.Api/Program.cs) | Đăng ký dịch vụ và tiến trình nền |
+| [Sessions.cs](gateway-api/src/Gateway.Api/Sessions.cs) | Đăng nhập và quản lý phiên |
+| [Approvals.cs](gateway-api/src/Gateway.Infrastructure/Approvals.cs) | Xét duyệt và kiểm tra người quyết định |
+| [Dispatch.cs](gateway-api/src/Gateway.Infrastructure/Dispatch.cs) | Nhận công việc, gửi lệnh và đối soát |
+| [ModelRouter.cs](gateway-api/src/Gateway.Infrastructure/ModelRouter.cs) | Chọn mô hình và adapter |
+| [Ledger.cs](gateway-api/src/Gateway.Infrastructure/Ledger.cs) | Ghi nhật ký và kiểm tra mốc đối chứng |
+| [Store.cs](gateway-api/src/Gateway.Infrastructure/Store.cs) | Lược đồ và thao tác lưu trữ |
+
+## 3. Thiết kế dữ liệu và khóa Redis
+
+Phần này lưu đặc tả dữ liệu ban đầu. Bản triển khai có một số khác biệt về kiểu lưu hash, cột mảng công cụ và ràng buộc bảng. Tra [ERD quản trị](docs/UML/png/ERD_01_Governance.png), [ERD nghiệp vụ](docs/UML/png/ERD_02_Business.png) và [Store.cs](gateway-api/src/Gateway.Infrastructure/Store.cs) khi làm việc với cơ sở dữ liệu hiện hành.
 
 ### 3.1. Quy ước PostgreSQL 16
 
@@ -465,7 +371,6 @@ checkpoints
 - Trigger kiểm chuyển trạng thái theo phần 5. PENDING và EXPIRED không có người quyết định. REJECTED hoặc nhánh đã duyệt bắt buộc có người, version, thời điểm, lý do và MAC quyết định. `decided_at < expires_at`. EXECUTING và hai kết quả thi hành có started_at. Chỉ trạng thái cuối có finished_at. FAILED có mã lỗi. Cấm cập nhật cột snapshot. Quyền UPDATE giới hạn theo cột, cấm DELETE và TRUNCATE với role ứng dụng.
 - Job RUNNING có đủ lease_owner và lease_until. Trạng thái cuối chỉ ghi một lần, job thành công phải có hash kết quả. LLM SETTLED phải có actual, token và settled_at. RELEASED/BLOCKED tính 0. Usage giữ trạng thái UNKNOWN cho khoản chưa rõ. Dữ liệu phản hồi chat mã hóa xác thực có AAD là usage_id và trace_id, xóa ciphertext sau 15 phút, vẫn giữ khóa chống gọi trùng. Không lưu nội dung prompt. MVP dùng dữ liệu giả, lịch lưu trữ nghiệp vụ thật cần chốt riêng.
 
-
 ### 3.2. Sổ nghiệp vụ của mock
 
 ```text
@@ -511,11 +416,17 @@ Ký hiệu `<a>` là agent_id, `<t>` là trace UUID, `<d>` là ngày UTC dạng 
 | `agg:{<a>}:loop:<t>:<tool_name>:<h>` | Số yêu cầu phân biệt đã nhận | Hết hạn trace cộng 5 phút, không trượt khi tăng |
 | `agg:{<a>}:runs:<d>` | Số trace RUN được tạo trong ngày | 00:00 UTC ngày kế tiếp cộng 1 giờ. Giới hạn mẫu 100 trace/agent/ngày |
 
-**Thứ tự khóa.** Transaction ngắn READ COMMITTED. Luôn lấy các khóa cần thiết theo thứ tự agent → principals (UUID tăng dần) → tool_registry → trace → ticket → execution hoặc usage → ledger_heads. Quyền đọc cấu hình dùng FOR SHARE. Cập nhật policy khóa độc quyền dòng tool trước khi sửa rule. Quyết định ngân sách và tạo trace khóa FOR UPDATE dòng agent ngay từ đầu. Nhận tool khóa dòng trace. Worker lấy danh sách ID ứng viên rồi khóa theo thứ tự trên, bỏ qua dòng đã khóa khi tranh job. Tách quét và cập nhật để tránh đảo thứ tự. Không giữ transaction trong lúc gọi HTTP. Redis là I/O ngắn có timeout 100 ms trong bước tính hạn mức. [Khóa dòng PostgreSQL](https://www.postgresql.org/docs/16/explicit-locking.html) và [SKIP LOCKED](https://www.postgresql.org/docs/16/sql-select.html).
+**Thứ tự khóa**
 
-**Chống lặp.** Sau kiểm danh tính và schema, tìm khóa cũ trước cả ABAC trên snapshot mới. Khi có tranh chấp, kiểm lại khóa trong transaction. Lua đồng bộ counter theo số operation `loop_counted=true` đã commit cho bộ ba, rồi tăng nếu còn suất. Mặc định nhận lần 1–3, lần 4 trả 429. Tính cả quyết định từ chối do policy sau khi đã đếm. Request HTTP retry cùng khóa không đếm. Đổi trace không bỏ được ngân sách ngày, giới hạn số trace hoặc kiểm cộng dồn theo đơn. Runtime dừng sau tối đa 8 lượt model/trace. Gateway cũng kiểm giới hạn 8 qua usage đã giữ hoặc đã gửi trong cùng khóa agent. [Tính nguyên tử của Redis Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/).
+ Transaction ngắn READ COMMITTED. Luôn lấy các khóa cần thiết theo thứ tự agent → principals (UUID tăng dần) → tool_registry → trace → ticket → execution hoặc usage → ledger_heads. Quyền đọc cấu hình dùng FOR SHARE. Cập nhật policy khóa độc quyền dòng tool trước khi sửa rule. Quyết định ngân sách và tạo trace khóa FOR UPDATE dòng agent ngay từ đầu. Nhận tool khóa dòng trace. Worker lấy danh sách ID ứng viên rồi khóa theo thứ tự trên, bỏ qua dòng đã khóa khi tranh job. Tách quét và cập nhật để tránh đảo thứ tự. Không giữ transaction trong lúc gọi HTTP. Redis là I/O ngắn có timeout 100 ms trong bước tính hạn mức. [Khóa dòng PostgreSQL](https://www.postgresql.org/docs/16/explicit-locking.html) và [SKIP LOCKED](https://www.postgresql.org/docs/16/sql-select.html).
 
-**Giữ và quyết toán chi phí.** 1 USD = 1.000.000 micro-USD. Đổi cấu hình numeric sang số nguyên chính xác. Mỗi rate là micro-USD trên 1.000 token. Mỗi chiều làm tròn lên độc lập. Giới hạn tổng dưới 2^53 để Lua so sánh chính xác, dùng số nguyên có kiểm tràn ở Gateway.
+**Chống lặp**
+
+ Sau kiểm danh tính và schema, tìm khóa cũ trước cả ABAC trên snapshot mới. Khi có tranh chấp, kiểm lại khóa trong transaction. Lua đồng bộ counter theo số operation `loop_counted=true` đã commit cho bộ ba, rồi tăng nếu còn suất. Mặc định nhận lần 1–3, lần 4 trả 429. Tính cả quyết định từ chối do policy sau khi đã đếm. Request HTTP retry cùng khóa không đếm. Đổi trace không bỏ được ngân sách ngày, giới hạn số trace hoặc kiểm cộng dồn theo đơn. Runtime dừng sau tối đa 8 lượt model/trace. Gateway cũng kiểm giới hạn 8 qua usage đã giữ hoặc đã gửi trong cùng khóa agent. [Tính nguyên tử của Redis Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/).
+
+**Giữ và quyết toán chi phí**
+
+ 1 USD = 1.000.000 micro-USD. Đổi cấu hình numeric sang số nguyên chính xác. Mỗi rate là micro-USD trên 1.000 token. Mỗi chiều làm tròn lên độc lập. Giới hạn tổng dưới 2^53 để Lua so sánh chính xác, dùng số nguyên có kiểm tràn ở Gateway.
 
 | Tier | Adapter mặc định | Input/output rate mẫu | Giới hạn input/output tính cả overhead |
 |---|---|---|---|
@@ -528,14 +439,15 @@ Ký hiệu `<a>` là agent_id, `<t>` là trace UUID, `<d>` là ngày UTC dạng 
 4. Khóa agent và usage để quyết toán một lần. Ghi SETTLED theo phí thực hoặc RELEASED nếu xác nhận không tính phí. Lua cập nhật cả hai tổng theo trạng thái DB dự kiến sau commit, đảm bảo gọi lại cùng usage không trừ hai lần. Timeout sau gửi chuyển UNKNOWN, tra nhà cung cấp sau 30 giây, 2 phút, 10 phút, sau đó cảnh báo và giữ tiền cho đến khi đối soát. Cấm tự gửi lại chat. Nếu thực phí vượt dự phòng, ghi đúng phí, tắt adapter và cảnh báo.
 5. PostgreSQL và Redis không có commit chung. Mọi lần nhận yêu cầu đều tính lại tổng có index dưới cùng khóa trước Lua. DB rollback sau Lua, Redis restart hoặc mất key chỉ tạo sai lệch tạm thời. Bộ đếm và hold được khôi phục từ dữ liệu bền vững trước lần cấp phép kế tiếp. Nếu hold không có usage đã commit, script loại bỏ hold mồ côi dưới khóa agent. Khi chốt sau TTL, chỉ cập nhật DB cho bucket đã qua hạn lưu Redis. Redis lỗi khi chốt chi phí vẫn ghi DB và đánh dấu cần đồng bộ qua audit. Với cùng agent, chấp nhận tuần tự hóa bước nhận và chốt, không tuần tự hóa lúc chờ model.
 
-**Ví dụ.** Agent có 5 USD/ngày và 0,10 USD/trace. Khi trace còn 600 micro-USD, hai lời gọi cùng cần giữ 400, chỉ một lời gọi được gửi. Nếu thực phí là 250, trace còn 350. Nếu không có phản hồi, chỉ còn 200 khả dụng.
+**Ví dụ**
 
+ Agent có 5 USD/ngày và 0,10 USD/trace. Khi trace còn 600 micro-USD, hai lời gọi cùng cần giữ 400, chỉ một lời gọi được gửi. Nếu thực phí là 250, trace còn 350. Nếu không có phản hồi, chỉ còn 200 khả dụng.
 
-## 4. REST API Contracts
+## 4. Hợp đồng REST API
 
 ### 4.1. Quy ước giao tiếp
 
-Base URL local `https://localhost:7443`. Body UTF-8 `application/json`. Lỗi `application/problem+json`. Mọi phản hồi mang `X-Trace-Id` và `Cache-Control: no-store`. ID viết UUID dạng chuẩn trừ `agent_id, tool_name, policy_id, order_id`. Thời gian RFC 3339 UTC. Cấm field lạ, header danh tính trùng, JSON có tên thuộc tính trùng, body vượt 16 KiB cho tool hoặc 64 KiB cho chat. MIME sai trả 415, quá lớn trả 413. GET và DELETE không nhận body.
+Bản HTTPS dùng `https://localhost:8443`. Ví dụ dưới đây thuộc đặc tả ban đầu. Khi tích hợp, dùng schema trong các tệp OpenAPI hiện hành. Body UTF-8 `application/json`. Lỗi `application/problem+json`. Mọi phản hồi mang `X-Trace-Id` và `Cache-Control: no-store`. ID viết UUID dạng chuẩn trừ `agent_id, tool_name, policy_id, order_id`. Thời gian RFC 3339 UTC. Cấm field lạ, header danh tính trùng, JSON có tên thuộc tính trùng, body vượt 16 KiB cho tool hoặc 64 KiB cho chat. MIME sai trả 415, quá lớn trả 413. GET và DELETE không nhận body.
 
 | Ký hiệu | Header bắt buộc | Áp dụng |
 |---|---|---|
@@ -572,7 +484,7 @@ Mọi POST/PUT có body cần Content-Type. Console dùng trace gốc từ ticke
 
 `If-Match` tuân theo [HTTP conditional requests, RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match). Khi phiếu đã hết hạn hoặc đã quyết định, ưu tiên lỗi trạng thái 409. Sai version của bản còn có thể thao tác trả 412.
 
-### 4.2. Trace, Tool Execution và truy vấn kết quả
+### 4.2. Trace, thực thi công cụ và truy vấn kết quả
 
 **POST /v1/traces** · A · body `{}`. Server tạo UUID, kiểm giới hạn ngày, cấp thời gian nhận lệnh mới 30 phút. Hết hạn trace không ngăn chủ sở hữu có token còn hiệu lực đọc kết quả. Nếu mất phản hồi tạo trace, trace mồ côi hết hạn tự nhiên và vẫn tính vào hạn mức.
 
@@ -635,7 +547,7 @@ Trả 201. **POST /v1/gateway/tools/execute** · A + T + K. Tool có đúng mộ
 {"type":"urn:agg:error:scope-denied","title":"Không có quyền hoàn tiền","status":403,"code":"SCOPE_DENIED","trace_id":"491aa37c-5ab2-4562-9bd0-4d0e6cec0ab4","retryable":false,"decision":"DENY","risk_tier":"FORBIDDEN","policy_id":null}
 ```
 
-### 4.3. Approval Queue
+### 4.3. Hàng đợi phê duyệt
 
 **GET /v1/approvals?status=PENDING&branch=HCM&tool_name=orders.refund&limit=50** · O, approvals.read. `status` mặc định PENDING. Có thể thêm `trace_id, agent_id, cursor`. Ép branch theo quyền server. Sắp `expires_at, ticket_id` tăng dần. Trả 200. Mỗi item là phần tóm tắt của chi tiết sau, bỏ `frozen_payload, ai_rationale, resource, decision_reason, payload_hash, execution`.
 
@@ -676,7 +588,7 @@ Sau khi duyệt, `allowed_actions=[]`. Trường `execution` dưới đây minh 
 {"ticket_id":"93c39a4d-17c9-4d85-93d1-77f38e48971a","status":"APPROVED","version":2,"poll_url":"/v1/approvals/93c39a4d-17c9-4d85-93d1-77f38e48971a","poll_after_seconds":2}
 ```
 
-### 4.4. Policy CRUD
+### 4.4. Quản lý chính sách
 
 O cho mọi route. `policies.read` để xem, `policies.write` và MFA để thay đổi. Mẫu dưới là body tạo rule ví dụ trong môi trường kiểm thử. PUT thay toàn bộ trường ngoại trừ policy_id và tool_name bất biến, hai trường này vẫn phải khớp. `change_reason` bắt buộc và ghi vào audit.
 
@@ -703,8 +615,7 @@ Chi tiết trả về đúng các trường tạo trừ change_reason, cộng `v
 {"policy_id":"p-hard-limit","name":"Chặn hoàn trên một triệu","tool_name":"orders.refund","priority":400,"enabled":true,"predicate":{"all":[{"field":"args.amount","op":"gt","value":1000000},{"field":"args.currency","op":"eq","value":"VND"}]},"decision":"DENY","risk_tier":"FORBIDDEN","version":1,"policy_epoch":2,"updated_at":"2026-12-28T16:20:00Z","updated_by":"116336d5-0531-41af-b25c-99543957c658"}
 ```
 
-
-### 4.5. LLM Router, Audit và FinOps
+### 4.5. Định tuyến mô hình, kiểm toán và chi phí
 
 **POST /v1/gateway/llm/chat** · A + T + K, quyền llm.chat. Tối đa 32 messages, role user hoặc assistant. System prompt, schema tool và tham số mạng chỉ do server cấu hình. Gateway rà PII lần nữa trước khi chuyển provider. `max_output_tokens` từ 1 tới trần tier. Đầu ra tool_calls chỉ là đề nghị, phải qua execute với khóa mới.
 
@@ -758,8 +669,9 @@ Chỉ service identity Gateway. Dùng `Authorization: Bearer <gateway_service_jw
 
 POST cần `Content-Type: application/json`, `If-Match: "7"` và `Idempotency-Key: <ticket_id hoặc operation_id>`. Path tạo từ order_id đã kiểm. Body là phần còn lại của args đã đóng băng, chuẩn hóa JCS. Hash lệnh tính trên JCS của method, path, version, toàn bộ args, branch và khóa. Với note hoặc refund thành công, mock trả thêm header `X-Receipt-Id` bằng downstream_key. GET tra cứu cũng trả header này nếu tìm thấy biên nhận. Trả 401 nếu signature sai, 403 nếu thiếu phê duyệt cần thiết, 409 nếu khóa trùng khác hash, hồ sơ đã hoàn hoặc số dư không đủ, 412 nếu version đổi. Gateway ánh xạ 412 từ mock thành RESOURCE_CHANGED. Không trả số tài khoản, payment_ref hay token ra ngoài.
 
+## 5. Bảo mật, cạnh tranh và phục hồi
 
-## 5. Security Threat Model & Concurrency Edge Cases
+Các cơ chế dưới đây là yêu cầu của thiết kế. Kiểm thử đã chạy và các trường hợp chưa được kiểm chứng được liệt kê riêng trong [biên bản nghiệm thu](VERIFICATION.md).
 
 ### 5.1. Trạng thái, quyền chuyển và điểm quyết định
 
@@ -778,7 +690,7 @@ Mọi chuyển khác bị từ chối ở domain và trigger DB. REJECTED, EXPIR
 **Quyết định trong lúc cạnh tranh**
 
 1. Xác thực người vận hành, kiểm branch, MFA, quyền và SoD ở server. Tra lại version người yêu cầu, trạng thái agent, order metadata và policy cho approve. Tra cứu mạng xảy ra trước transaction. Nếu snapshot cũ, trả 409, chặn approve, cho phép reject có lý do hoặc để phiếu hết hạn. Không tự thay payload mới trên phiếu cũ.
-2. Acquire Redis lock cho cả approve và reject. Nếu không lấy được trả 409 TICKET_BUSY. Redis lỗi trả 503. Dùng token riêng để giải phóng khóa trong finally. Redis chỉ giảm tranh chấp. Kể cả khi khóa mất do failover, DB vẫn phân xử. [Quyền sở hữu và thời hạn khóa Redis](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/).
+2. Lấy khóa Redis cho cả phê duyệt và từ chối. Nếu không lấy được trả 409 TICKET_BUSY. Redis lỗi trả 503. Dùng token riêng để giải phóng khóa trong finally. Redis chỉ giảm tranh chấp. Kể cả khi khóa mất do failover, DB vẫn phân xử. [Quyền sở hữu và thời hạn khóa Redis](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/).
 3. Mở transaction, khóa theo phần 3, đọc lại các quyền, đối chiếu snapshot, chữ ký, SoD và version. Dùng cùng một giá trị thời gian DB lấy bằng `clock_timestamp()` tại câu cập nhật cuối sau khi đã chờ khóa. Cập nhật đúng một hàng với điều kiện ID, PENDING, version khớp, requester khác approver và thời điểm quyết định nhỏ hơn expires_at. Nếu đã hết hạn, commit EXPIRED và audit rồi mới trả 409. Không ném lỗi làm rollback việc đánh dấu hết hạn. [Thời gian thực trong PostgreSQL](https://www.postgresql.org/docs/16/functions-datetime.html).
 4. `expires_at = min(created_at + 15 phút, delegation_expires_at, trace.expires_at)`. Tại đúng mốc, hết quyền duyệt. Hiệu lực duyệt lấy tại cập nhật thành công nếu transaction commit. Hết hạn sau quyết định không đảo ngược APPROVED. Worker quét PENDING quá hạn mỗi giây, lô 100, bỏ qua dòng bận. GET luôn tính lại allowed_actions theo giờ DB.
 5. Tạo job và audit ngay trong giao dịch quyết định. Unique operation_id và ticket_id ngăn enqueue hai lần. Nếu ghi ledger hoặc insert job thất bại, rollback toàn bộ. Mất HTTP response sau commit thì đọc GET. Không lưu lại kết quả duyệt của người thắng như thể người thua đã duyệt thành công.
@@ -794,7 +706,9 @@ Mọi chuyển khác bị từ chối ở domain và trigger DB. REJECTED, EXPIR
 
 ### 5.3. Giao dịch phân tán, trùng lệnh và sự cố khi gửi
 
-**Ba điểm commit.** T1 lưu yêu cầu, policy, ticket hoặc job và sự kiện. T2 nhận job, cập nhật ticket nếu cần, commit ý định gửi trước HTTP. T3 lưu biên nhận, kết quả cuối và audit. Với HITL còn có giao dịch quyết định giữa T1 và T2. Không khóa DB xuyên HTTP. Khoảng trống giữa các commit được xử lý bằng job bền vững và biên nhận phía dịch vụ.
+**Ba điểm commit**
+
+ T1 lưu yêu cầu, policy, ticket hoặc job và sự kiện. T2 nhận job, cập nhật ticket nếu cần, commit ý định gửi trước HTTP. T3 lưu biên nhận, kết quả cuối và audit. Với HITL còn có giao dịch quyết định giữa T1 và T2. Không khóa DB xuyên HTTP. Khoảng trống giữa các commit được xử lý bằng job bền vững và biên nhận phía dịch vụ.
 
 - Quét mỗi 250 ms, lô tối đa 20. Claim bằng cập nhật có điều kiện trên version và trạng thái, gán lease 20 giây, owner UUID, tăng fence. Worker chỉ ghi kết quả nếu fence và owner còn khớp. Khi lease hết, worker khác nhận lại với fence cao hơn. Nếu đã có dispatched_at phải tra receipt trước. Worker cũ mất quyền ghi DB, nên mock vẫn phải chống trùng độc lập.
 - Trước lần gửi đầu, kiểm snapshot, MAC, phê duyệt, membership, epoch, version đơn và hạn ủy quyền. Ngay trước network, commit `DISPATCH_INTENT`, dispatched_at và tăng attempt_count. `send_deadline` là min(hạn ủy quyền, thời điểm ALLOW hoặc APPROVED + 120 giây). Token dịch vụ không được vượt deadline. Tại thời điểm cấp lệnh phải còn quyền. Mỗi lần cấp lại token dùng cùng send_deadline. Nếu chưa từng gửi mà quá hạn thì đóng FAILED với SEND_WINDOW_EXPIRED. Thu hồi sau khi đã cấp có cửa sổ tối đa 30 giây trước khi mock chặn qua token. Muốn thu hồi tức thì cần kiểm quyền trực tuyến tại nơi thực hiện.
@@ -803,15 +717,17 @@ Mọi chuyển khác bị từ chối ở domain và trigger DB. REJECTED, EXPIR
 - Receipt chưa có trong lúc lệnh có thể đang bay chưa chứng minh thất bại. Sau deadline, GET receipt phải lấy cùng khóa dòng đơn trên primary và kiểm giờ DB đã qua hạn. Lệnh đến trễ bắt buộc kiểm hạn sau khi lấy khóa. Chỉ lúc ấy kết quả absent mới đủ đóng FAILED. Trước đó, nếu có lệnh từng gửi và quyền đổi, chỉ tra cứu. Khi mock không liên lạc được, giữ EXECUTING, tra mỗi 60 giây, cảnh báo sau 2 phút, chuyển hàng đợi vận hành sau 15 phút. Không cho nút ép thành công hoặc chạy lại bằng mã mới.
 - Crash sau khi ghi tiền trước T3 được khôi phục từ biên nhận. Crash ngay sau duyệt trước khi worker chạy vẫn có READY. Crash trước commit duyệt thì cả phiếu lẫn job chưa thay đổi. Nếu ledger lỗi sau khi downstream đã thành công, không phát sinh lệnh mới để bù. Khôi phục T3 bằng biên nhận cũ.
 
-**Ví dụ cạnh tranh**. Hai hồ sơ 300.000 ₫ cho cùng đơn version 7 cùng được ALLOW. Lệnh đầu ghi 300.000 và version 8. Lệnh sau bị 412 dù số dư còn đủ. Gateway đóng yêu cầu thứ hai với RESOURCE_CHANGED. Khi gửi ý định mới theo cùng case_id chưa hoàn và khóa client mới, Gateway đọc version 8, tổng đạt 600.000 và yêu cầu duyệt. Hai phiếu PENDING chưa giữ tiền. Quyết định có thể mất hiệu lực do thay đổi đơn, được thể hiện rõ trên console.
+**Ví dụ cạnh tranh**
+
+ Hai hồ sơ 300.000 ₫ cho cùng đơn version 7 cùng được ALLOW. Lệnh đầu ghi 300.000 và version 8. Lệnh sau bị 412 dù số dư còn đủ. Gateway đóng yêu cầu thứ hai với RESOURCE_CHANGED. Khi gửi ý định mới theo cùng case_id chưa hoàn và khóa client mới, Gateway đọc version 8, tổng đạt 600.000 và yêu cầu duyệt. Hai phiếu PENDING chưa giữ tiền. Quyết định có thể mất hiệu lực do thay đổi đơn, được thể hiện rõ trên console.
 
 ### 5.4. Ledger và phát hiện xóa dữ liệu
 
 1. Trong cùng transaction với thay đổi nghiệp vụ, khóa hàng duy nhất ledger_heads sau cùng. `seq = last_seq + 1`, genesis là 32 byte 0. Từng sự kiện có event_id duy nhất. Canonical envelope gồm `schema_version, seq, event_id, trace_id, operation_id, ticket_id, event_type, actor_type, actor_id, occurred_at, event_data`. Giữ null tường minh, seq là chuỗi, thời gian UTC 6 chữ số thập phân. `entry_hash = SHA256(prev_hash_raw_32_bytes || canonical_event_json_UTF8)`. Không nối hai chuỗi hex. Append nhiều sự kiện theo thứ tự trong cùng lần khóa, cập nhật head rồi commit. Rollback không tạo lỗ seq.
-2. Chỉ routine append có quyền INSERT và cập nhật head. Role API không sở hữu bảng, không UPDATE/DELETE/TRUNCATE ledger. Tách role đọc kiểm toán, migration và đối chứng. Mỗi bước ghi actor, lý do, phiên bản, hash, độ trễ và outcome cần thiết. Full audit ghi đủ lần thử và thay đổi, không sao chép JWT, prompt, nội dung note hoặc chi tiết tài khoản.
+2. Chỉ routine append có quyền INSERT và cập nhật head. Role API không sở hữu bảng, không UPDATE/DELETE/TRUNCATE ledger. Tách role đọc kiểm toán, migration và đối chứng. Mỗi bước ghi actor, lý do, phiên bản, hash, độ trễ và outcome cần thiết. Nhật ký ghi đủ lần thử và thay đổi, không sao chép JWT, prompt, nội dung note hoặc chi tiết tài khoản.
 3. Chuỗi mẫu `TRACE_OPENED → LLM_RESERVED → LLM_SENT → LLM_SETTLED → TOOL_RECEIVED → POLICY_EVALUATED → TICKET_CREATED → TICKET_VIEWED → APPROVED → EXECUTION_CLAIMED → DISPATCH_INTENT → DOWNSTREAM_RESPONSE → EXECUTED`. Có nhánh AUTH_DENIED, LOOP_BLOCKED, DENIED, EXPIRED, REJECTED, RECONCILING, FAILED và POLICY_CHANGED. Mọi retry có attempt và downstream_key. Mất response ghi sự kiện mất phản hồi. Khi DB mất kết nối, Gateway trả 503 trước hiệu ứng mới và ghi sự cố qua log hạ tầng tách biệt.
 4. Mỗi 60 giây hoặc 100 sự kiện, worker gửi `ledger_id, seq, entry_hash, signed_at, kid` tới kho đối chứng ngoài quyền ghi của DB. Dịch vụ độc lập kiểm checkpoint trước và phần nối tiếp, chỉ ký khi số thứ tự tăng hợp lệ, lưu biên nhận bất biến. Bản sao checkpoints local chỉ để tra nhanh. Lab mô phỏng bằng file append riêng quyền và khóa riêng. Đây chỉ là kiểm thử cơ chế khi cùng quản trị viên có thể sửa cả hai.
-5. GET verify lấy checkpoint ngoài gần nhất trước khi mở snapshot REPEATABLE READ trên primary. Kiểm chữ ký, thời điểm, ID sổ và thứ tự checkpoint. Quét theo seq từ 1 bằng stream. Kiểm không hổng, canonical bytes trùng dữ liệu dựng từ cột, prev_hash, entry_hash, head và mọi checkpoint tới mốc đã lấy. Nếu head DB thấp hơn mốc ngoài, báo TRUNCATED. Nếu sửa hoặc xóa giữa chuỗi, báo vị trí sai đầu tiên. Nếu hash bị tính lại đến head mà không khớp đối chứng, báo CHECKPOINT_MISMATCH tại mốc phát hiện. Không khẳng định đó là dòng gốc bị sửa.
+5. GET verify lấy checkpoint ngoài gần nhất trước khi mở snapshot REPEATABLE READ trên primary. Kiểm chữ ký, thời điểm, ID sổ và thứ tự checkpoint. Quét theo seq từ 1 bằng stream. Kiểm tra tính liên tục của số thứ tự, đối chiếu byte chuẩn hóa với dữ liệu dựng từ cột, prev_hash, entry_hash, head và mọi checkpoint tới mốc đã lấy. Nếu head DB thấp hơn mốc ngoài, báo TRUNCATED. Nếu sửa hoặc xóa giữa chuỗi, báo vị trí sai đầu tiên. Nếu hash bị tính lại đến head mà không khớp đối chứng, báo CHECKPOINT_MISMATCH tại mốc phát hiện. Không khẳng định đó là dòng gốc bị sửa.
 6. Verify trả VERIFIED, PARTIAL, UNANCHORED hoặc BROKEN như phần 4. Quá 120 giây còn sự kiện chưa đối chứng thì cảnh báo. Worker kiểm độc lập mỗi phút và lúc khởi động. Trạng thái chặn được lưu ngoài DB nghiệp vụ trong kho đối chứng, worker kiểm trước khi cấp lệnh ghi. Khi bật chế độ bắt buộc, không đọc được trạng thái chặn thì ngừng cấp lệnh ghi. Chỉ người vận hành độc lập mới mở lại sau khi khôi phục và verify thành công. BROKEN dừng mutation, giữ tra cứu và đối soát chỉ đọc, bảo toàn bằng chứng và điều tra bằng bản sao. Hash chain đơn lẻ không chứng minh được phần đuôi bị xóa kèm sửa head, sự kiện chưa từng ghi hoặc việc chiếm cả Gateway và kho đối chứng. Muốn bảo đảm từng giao dịch cần đối chứng đồng bộ và quy trình xử lý khi kho ngoài gián đoạn.
 
 ### 5.5. Các rủi ro cần theo dõi khi vận hành
@@ -825,153 +741,90 @@ Mọi chuyển khác bị từ chối ở domain và trigger DB. REJECTED, EXPIR
 | P95 chờ ledger head vượt 50 ms trong 5 phút | Cảnh báo contention, giới hạn số request đang chờ | Đo throughput, thời gian transaction và kích thước event trước khi chia sổ |
 | Quyền không đồng bộ với IdP | Chặn chứng thực khi nguồn quyền mất độ tin cậy | Đối chiếu version và trạng thái nhân sự. Production cần SLA đồng bộ quyền |
 
+## 6. Giao diện vận hành
 
-## 6. High-Density Ops Console Spec
+Giao diện React và TypeScript phục vụ thao tác trên desktop, với bố cục thu gọn cho màn hình nhỏ. Mỗi phân hệ mở trong một tab. Chuyển tab giữ trạng thái biểu mẫu trong phiên, đóng tab hoặc tải lại trang sẽ xóa bản nháp chưa lưu.
 
-### 6.1. Quy ước chung
+Thanh công cụ hiển thị phân hệ theo quyền. Thanh trạng thái hiển thị vai trò, chi nhánh, đồng hồ và lối vào thông báo. Các quy tắc phân quyền được kiểm lại tại API.
 
-React + TypeScript, desktop ưu tiên 1440×900. Thanh điều hướng 40 px gồm Inbox, Policies, Trace & FinOps, môi trường, danh tính, branch và thời gian đồng bộ. Thanh lọc 36 px, tiêu đề cột cố định 32 px, dòng 30–32 px, font 13–14 px, số căn phải dạng tabular, JSON và ID monospace. Trên màn hình 1280×800 hiển thị ít nhất 18 dòng khi bảng đủ dữ liệu. Không có banner quảng cáo, widget trang trí hay biểu đồ chiếm chỗ danh sách.
+### 6.1. Hộp duyệt
 
-Bảng dùng cursor phía server, giữ hàng chọn theo ID qua refresh. Cột phụ cuộn ngang, cột định danh và trạng thái cố định. Dưới 1024 px, inspector mở thành pane toàn chiều rộng, quay lại giữ bộ lọc và vị trí. Có focus rõ, trạng thái bằng cả chữ và biểu tượng, hỗ trợ screen reader, Esc đóng dialog và đưa focus về hàng cũ. Phím tắt không chạy trong input hoặc lúc nhập bộ gõ. Ngày giờ hiển thị theo múi giờ đã chọn với UTC trong tooltip. Tiền VND hiển thị số nguyên có phân nhóm. Không làm tròn số micro-USD trong inspector.
+Danh sách hiển thị phiếu theo trạng thái, công cụ, agent và trace. Khung chi tiết đặt cạnh nhau số đã thu, đã hoàn, đề nghị, cộng dồn và còn lại sau giao dịch. Người duyệt có thể xem dữ liệu gốc, mã hash và thông tin quyết định.
 
-### 6.2. Màn hình 1 — Approval Inbox + Frozen Payload Inspector
+Phím A hoặc R mở hộp xác nhận. Người duyệt nhập lý do rồi gửi quyết định bằng nút hoặc Ctrl/⌘ + Enter. Hệ thống không gửi quyết định ngay khi nhấn A. Khi phiên bản phiếu thay đổi, người dùng phải tải lại trước khi quyết định.
 
-**Bên trái 58%**. Mặc định PENDING, hết hạn gần nhất lên trước. Filter theo branch được cấp, agent, tool, trace và status. Cột theo thứ tự hiển thị.
+### 6.2. Chính sách
 
-| Cột | Nội dung và thao tác |
-|---|---|
-| Hạn còn lại · Trạng thái · Risk | mm:ss theo giờ server, cảnh báo dưới 60 giây, nhãn chờ đối soát |
-| Ticket · Order · Tool | ID rút gọn có copy cả chuỗi, Enter mở inspector |
-| Số tiền · Tiền tệ | Giá trị nguyên, dấu gạch khi không áp dụng |
-| Người yêu cầu · Agent · Chi nhánh | Tách hai danh tính, cảnh báo tự duyệt |
-| Tạo lúc · Policy/version · Trace | Link sang policy và timeline với đúng trace |
+Bảng chính sách hiển thị độ ưu tiên, công cụ, điều kiện, quyết định và phiên bản. Khung sửa cho phép chỉnh trường, xem JSON và nhập lý do thay đổi.
 
-**Bên phải 42%**. Header cố định gồm order, ticket, version và hạn. Các dòng đầu đặt cạnh nhau số tiền đã thu, đã hoàn, đề nghị lần này, cộng dồn và còn lại sau giao dịch. Hiện người yêu cầu, agent, branch, case_id, lý do nghiệp vụ, kết quả policy, ngưỡng nào kích hoạt duyệt và phiên bản đơn. Tabs `Frozen JSON`, `Decision`, `History`. JSON chỉ đọc, hiển thị đủ 64 ký tự hash có nút copy. Rationale mang nhãn “Nội dung do AI cung cấp”. History chỉ hiển thị thông tin mà quyền hiện tại cho phép. Không gọi audit API nếu thiếu audit.read.
+Chức năng mô phỏng đánh giá bản nháp trên dữ liệu mẫu trước khi lưu. API kiểm tra phiên bản khi ghi để chặn việc lưu đè bản đã thay đổi.
 
-**Luồng bàn phím**. J/K hoặc ↑/↓ di chuyển, Enter xem, A mở hộp duyệt, R mở hộp từ chối. Hộp xác nhận lặp lại số tiền, đơn và hậu quả, buộc nhập lý do. Ctrl/⌘+Enter xác nhận khi đủ điều kiện. Phím A không tự gửi lệnh. Không duyệt hàng loạt. Disable khi đang gửi, mất mạng, hết giờ, thiếu MFA hoặc không có allowed_actions. Chỉ bật lại sau khi tải đúng version. Nếu đổi hàng lúc request đọc đang chạy, hủy request cũ hoặc bỏ kết quả không đúng ID.
+### 6.3. Truy vết và chi phí
 
-Inbox tự làm mới mỗi 5 giây. Khi mở dialog thì giữ nguyên bản đang xem, báo thay đổi và buộc tải lại nếu version mới. 409/412 đóng quyền gửi, thông báo lý do, đọc lại phiếu. 202 hiện “Đã duyệt, chờ thi hành”. Chỉ EXECUTED hiện “Đã hoàn tiền”. Hết thời gian chờ HTTP thì đọc GET trước. Khi EXECUTING kéo dài có cảnh báo đối soát, không có nút hoàn lại lần nữa.
+Trace & FinOps cho phép lọc theo ngày, agent, trace và trạng thái lượt gọi. Chọn một trace để xem chuỗi sự kiện và nội dung JSON. Chức năng xác minh sổ dùng quyền riêng.
 
-### 6.3. Màn hình 2 — Policy Matrix
+Khoản đã quyết toán và khoản đang giữ được hiển thị riêng. Trạng thái `UNKNOWN` giữ ý nghĩa chưa xác định chi phí, không được hiểu là 0 USD.
 
-Bảng 65%, editor 35%. Filter theo tool, enabled, decision và risk. Hai filter cuối áp dụng trên trang hiện tại và phải ghi rõ phạm vi. Cột `Priority ↓ | Enabled | Tool | Policy ID | Tên | Predicate | Decision | Risk | Version | Epoch | Updated UTC | Updated by`. Rule đang chọn mở cây điều kiện có dropdown field/op đúng kiểu và JSON chỉ đọc song song. Dòng cuối cố định hiển thị Default Deny. Khung bên cạnh mô tả giới hạn bắt buộc của tool và cảnh báo rule có thể bị che bởi rule ưu tiên cao hơn.
+### 6.4. Quản trị và thử nghiệm
 
-Actions gồm tạo ở trạng thái tắt, sao chép sang ID mới, chỉnh, bật/tắt, xóa mềm. Trước lưu có diff cũ/mới, lý do bắt buộc, cảnh báo vô hiệu hóa snapshot đang chờ theo tool. Thay priority dùng PUT với ETag. Gặp 409 trùng priority thì yêu cầu chọn số khác. 412 mở diff giữa bản server và bản đang soạn, không tự ghi đè. Trường hợp không còn rule bật phải xác nhận tool sẽ từ chối toàn bộ. Chế độ chỉ đọc cho người thiếu policies.write.
+| Phân hệ | Thao tác |
+| --- | --- |
+| Danh tính | Tạo tài khoản, gán vai trò, quản lý agent, công cụ, hạn mức và khóa |
+| Playground | Chọn mô hình, gửi yêu cầu, xem đề xuất rồi xác nhận thực thi |
+| Công cụ | Xem endpoint đã tích hợp, phiên bản, epoch và bật hoặc tắt công cụ |
+| Tổng quan | Xem quyết định theo ngày, chi phí, thông báo và tải CSV |
 
-### 6.4. Màn hình 3 — Trace Audit & FinOps Monitor
+Ảnh chụp được lưu trong [README](README.md#giao-diện-sentinel). Hướng dẫn thao tác và phím tắt nằm trong [tài liệu vận hành](docs/OPERATIONS.md#làm-việc-với-các-tab).
 
-Thanh tra cứu ngày UTC, agent, trace ID, trạng thái usage. Một dòng tổng chi phí gồm hạn mức ngày, đã chốt, đang giữ, còn lại và số lần bị chặn trên trang. Chọn dòng usage nạp timeline theo trace. Cho phép dán trace trực tiếp để xem các lần không gọi LLM.
+## 7. Kiểm thử và điều kiện nghiệm thu
 
-| Vùng | Cột theo thứ tự | Hành động |
-|---|---|---|
-| Usage, 35% chiều cao | UTC, Agent, Trace, Usage ID, Tier, Model, Input, Output, Reserved, Actual, Status, Error | Lọc, copy ID, chuyển trace |
-| Timeline, 65% chiều cao | Seq, UTC, Event, Actor type, Actor ID, Tool, Policy, Decision, Risk, Ticket, Attempt, HTTP, Latency ms, Outcome | Mở JSON đã che PII, copy trace và khóa đối soát khi được cấp |
-| Pane phải khi chọn dòng | Payload hash, phiên bản, metadata sự kiện, receipt ID, mã lỗi | Liên kết về phiếu khi có approvals.read |
-| Trạng thái ledger | Checked UTC, Snapshot head, Verified through, Anchored through, Unanchored count, First bad seq, Reason | Verify toàn sổ theo quyền, khóa nút khi đang chạy |
+### 7.1. Chạy bộ kiểm thử hiện hành
 
-Trạng thái rỗng phân biệt chưa chọn trace, không có dữ liệu và thiếu quyền. Khi API lỗi giữ dữ liệu cũ kèm giờ đồng bộ và nhãn stale. Không coi null actual là 0. UNKNOWN và RECONCILING có nhãn riêng. Cho phép copy mã phục vụ điều tra, không có thao tác sửa ledger, xóa usage hoặc tự hoàn tiền.
-
-## 7. Kế hoạch triển khai và tiêu chí nghiệm thu
-
-Mỗi nhóm chức năng có tiêu chí nghiệm thu riêng. Các lỗi kiểm thử phải được xử lý trước khi mở rộng chức năng. Các lệnh dưới đây là hợp đồng kiểm thử dự kiến cho repo sau khi tạo file. Dùng PostgreSQL và Redis thật trên database/namespace dành riêng cho test, provider giả và đồng hồ thử nghiệm có thể điều khiển. Test phá dữ liệu chỉ chạy trên database tạm. `TestHost.cs` tự seed, cấp JWT thử nghiệm và khởi động service cần thiết. Không phụ thuộc tài khoản cloud.
-
-### 7.1. Khung hệ thống, danh tính kép và giao dịch nền
-
-**Tạo file**. README.md, .gitignore, Gateway.sln, infra/compose.yaml, infra/.env.example, infra/postgres/init.sql, infra/redis/redis.conf, infra/dev/issue-token.sh. Khởi tạo các csproj và Dockerfile của Gateway, Program.cs, DualIdentity.cs, Delegation.cs, AuthorizationBehavior.cs, IStore.cs, IIntegrity.cs, AgentAuthenticator.cs, EnvelopeMac.cs, CanonicalJson.cs, CreateTrace.cs, Tools.cs, GatewayDbContext.cs, EntityMappings.cs, Seed.cs, migration ban đầu, LedgerEntry.cs, LedgerWriter.cs, Guards.cs, IGuards.cs, TestHost.cs, FoundationTests.cs và contracts/fixtures/canonical.json. Tạo gateway.openapi.yaml cho trace và health. Dùng prefix theo cây ở phần 2.
-
-**Kết quả**. Compose chạy trên ARM64. Có readiness, xác thực A/O, tạo trace, kiểm giới hạn trace, mapping DB, genesis và append audit cùng transaction. Phân tách DB owner và API role. Từ đầu giữ adapter giả, file env mẫu không có credential thật.
+Chuẩn bị môi trường theo [README](README.md#kiểm-thử), dừng bản demo HTTP rồi chạy bộ kiểm thử tích lũy.
 
 ```sh
-docker compose -f infra/compose.yaml config --quiet
-docker compose -f infra/compose.yaml up -d --wait postgres redis
-dotnet build Gateway.sln
-dotnet test Gateway.sln --filter "FullyQualifiedName~FoundationTests"
+bash infra/check.sh
 ```
 
-**Qua cửa**. Trace hợp lệ trả 201. Thiếu một danh tính, sai audience, chữ ký, agent bị khóa, token ghép agent khác đều bị chặn. 101 lần tạo trace trong ngày có đúng 100 thành công với limit mẫu. Rollback không đứt seq. API role không thể sửa ledger. Hash mẫu ở phần 4 chính xác tới từng byte.
+Script chạy unit test .NET, biên dịch giao diện, kiểm tra phụ thuộc và thực hiện các bài thử tích hợp trong [tests/check.py](tests/check.py). Mỗi lượt có cơ sở dữ liệu tạm và dữ liệu khởi tạo riêng. Các trường hợp làm hỏng dữ liệu chỉ thực hiện trên cơ sở dữ liệu tạm.
 
-### 7.2. Công cụ, policy và mock nghiệp vụ
+Để kiểm tra Ollama, chạy thêm với `TEST_OLLAMA=1` sau khi mô hình đã được tải. HTTPS Compose được kiểm tra riêng bằng `python3 tests/https_gate.py` sau khi chạy `bash infra/https.sh`.
 
-**Tạo file**. contracts/orders.openapi.yaml, fixtures/policies.json, fixtures/orders.json, toàn bộ mock-downstream-api, Predicate.cs, RiskEngine.cs, RefundRules.cs, Operation.cs, IOrders.cs, OrdersClient.cs, ExecuteTool.cs, GetOperation.cs, Dispatch.cs, JobStore.cs, DispatchWorker.cs, ManagePolicies.cs, Policies.cs, loop.lua, RiskTests.cs, ToolTests.cs. Bổ sung hợp đồng tool/policy, migration và fixture. Đăng ký mock trong Compose. Cho đến khi cơ chế phê duyệt độc lập hoàn thành, trường hợp cần duyệt phải dừng an toàn ở 503 APPROVAL_UNAVAILABLE trong môi trường dev, không tạo lệnh hoàn tự động.
+### 7.2. Tiêu chí theo nhóm chức năng
 
-```sh
-docker compose -f infra/compose.yaml up -d --build --wait mock-downstream-api
-dotnet test Gateway.sln --filter "FullyQualifiedName~RiskTests|FullyQualifiedName~ToolTests"
-```
+| Nhóm | Tiêu chí kiểm tra |
+| --- | --- |
+| Danh tính | Token sai hoặc hết hạn bị từ chối. Cặp người dùng và agent phải khớp. Thu hồi quyền chặn yêu cầu mới |
+| Chính sách | Kiểm ngưỡng tiền, thứ tự ưu tiên, quyền theo tài nguyên, điều kiện sai kiểu và phiên bản cũ |
+| Chống ghi trùng | Nhiều lần gửi cùng ý định chỉ tạo một ghi chú hoặc khoản hoàn. Khóa cũ với nội dung khác trả lỗi |
+| Phê duyệt | Người yêu cầu không tự duyệt. Phiếu hết hạn, sai hash hoặc thay đổi tài nguyên không tạo lệnh mới |
+| Hai cấp | Cấp đầu chưa thực thi. Cấp cuối cần người có quyền và khác người duyệt cấp đầu |
+| Phục hồi | Sau khi mất phản hồi hoặc khởi động lại, worker tìm công việc và biên nhận đã lưu trước khi gửi tiếp |
+| Chi phí | Tổng đã chi và đang giữ tuân thủ hạn mức. Khoản chưa rõ kết quả tiếp tục giữ dự phòng |
+| Nhật ký | Xác định vị trí sai khi sự kiện bị sửa hoặc bị xóa. Phân biệt phần đã có đối chứng với phần đuôi chưa có |
+| Giao diện | Phím tắt không gửi nhầm quyết định, bản nháp được giữ khi chuyển tab, dữ liệu hiển thị theo quyền |
+| Báo cáo | Tổng tiền và số lượt gọi đối chiếu được với PostgreSQL. CSV và bộ lọc dùng cùng kỳ báo cáo |
 
-**Qua cửa**. GET read và POST note trả kết quả đúng. Gửi 50 request note cùng khóa chỉ có 1 note. Đổi payload giữ khóa trả 409. Thiếu scope, sai chi nhánh, field giả user_id, default deny và rule DENY ưu tiên cao không tạo mutation. Kiểm 499.999, 500.000, 500.001, 1.000.000 và 1.000.001 với số dư đủ. Kiểm DSL sai kiểu, rule trùng priority, sửa đồng thời bằng ETag cũ và xóa rule cuối. Lượt lặp thứ 4 bị chặn.
+### 7.3. Dữ liệu nghiệm thu
 
-### 7.3. Duyệt độc lập, thi hành và phục hồi
+Dữ liệu mẫu nằm trong [dịch vụ đơn hàng](mock-downstream-api/Program.cs), [cấu hình tài khoản](infra/users.json) và mã khởi tạo [Store.cs](gateway-api/src/Gateway.Infrastructure/Store.cs).
 
-**Tạo file**. Ticket.cs, DecideTicket.cs, ExpireTickets.cs, QueryTickets.cs, Approvals.cs, ExpiryWorker.cs, Reconcile.cs, lock.lua, ApprovalTests.cs. Mở rộng DispatchWorker.cs, OrdersClient.cs, ApplyOperation.cs, EnvelopeMac.cs và OpenAPI. Thêm fault injection chỉ trong TestHost tại các điểm trước/sau commit và sau khi mock ghi sổ. Thay cơ chế chặn tạm của công cụ bằng phiếu duyệt được lưu bền vững.
+Sau mỗi bài thử hoàn tiền, đối chiếu số dư với biên nhận và bản ghi hoàn tiền. Dùng `case_id` cùng `downstream_key` để xác định giao dịch. HTTP 200 riêng lẻ không đủ chứng minh số tiền đã được ghi đúng.
 
-```sh
-dotnet test Gateway.sln --filter "FullyQualifiedName~ApprovalTests"
-```
+Luồng đầu cuối cần đi qua agent, mô hình, Gateway, người duyệt, worker và dịch vụ đơn hàng, sau đó truy vấn kết quả bằng cùng trace. Kết quả thực tế được ghi trong [VERIFICATION.md](VERIFICATION.md).
 
-| Ca bắt buộc | Kết quả quan sát từ API, DB và sổ nghiệp vụ |
-|---|---|
-| Hoàn 600.000 trên đơn 1.200.000 | 202, chưa ghi tiền. Sau duyệt có đúng một refund 600.000, số dư 600.000 |
-| 50 approve cùng lúc, thêm một reject | Một quyết định thắng. Nếu duyệt có đúng một job, nếu từ chối có 0. Mọi bên còn lại nhận xung đột |
-| Tự duyệt, khác branch, thiếu MFA | Không thay version phiếu, không tạo job |
-| Giữ khóa đến qua mốc hết hạn 1 ms | EXPIRED, 409, 0 lần gửi |
-| Mất lock Redis giữa hai thao tác | CAS DB và unique job vẫn giữ một kết quả |
-| Đổi payload, đổi cả hash, sửa policy hoặc thu hồi quyền | Chặn lần gửi mới, có mã lỗi và audit đúng nguyên nhân |
-| Crash sau APPROVED, crash sau khi bên nhận commit | Khởi động lại tự nhận job hoặc tìm receipt, một bút toán duy nhất |
-| Hai hồ sơ 300.000 song song, đơn ban đầu chưa hoàn | Một thành công, một stale. Yêu cầu mới của hồ sơ còn lại cần duyệt |
-| Cùng case, khác khóa client và trace | Tối đa một refund dù gửi lại với version đơn mới |
-| Tạm mất kết nối dịch vụ đối soát | EXECUTING đến khi có bằng chứng. Không báo FAILED giả |
+### 7.4. Giới hạn kiến trúc
 
-### 7.4. Xác minh ledger, router và FinOps
+| Lựa chọn | Hệ quả |
+| --- | --- |
+| Công việc trong PostgreSQL | Ý định thực thi lưu cùng quyết định. Truy vấn định kỳ tạo độ trễ và tải cơ sở dữ liệu |
+| Phiên bản đơn và nội dung duyệt cố định | Thay đổi đơn có thể làm yêu cầu cũ không còn hợp lệ, kể cả khi số dư vẫn đủ |
+| PostgreSQL kết hợp Redis | Có thể dựng lại bộ đếm từ dữ liệu bền vững. Không có giao dịch nguyên tử bao trùm hai kho và HTTP |
+| Chuỗi nhật ký với mốc đối chứng cục bộ | Kiểm tra được sai lệch so với mốc còn tin cậy. Chưa tách biệt khi cùng người quản trị nắm dữ liệu và khóa |
+| Truy vấn trạng thái từ client | Dễ khôi phục kết nối nhưng tăng số lượt đọc và chưa có thông báo đẩy |
 
-**Tạo file**. VerifyLedger.cs, GetTrace.cs, Audit.cs, CheckpointStore.cs, CheckpointWorker.cs, Cost.cs, Chat.cs, GetSpend.cs, ILlmProvider.cs, Router.cs, MockProvider.cs, HttpProvider.cs, Llm.cs, SettlementWorker.cs, budget.lua và LedgerBudgetTests.cs. Mở rộng Compose cho kho đối chứng lab tách quyền và hợp đồng audit/chat. Adapter thật tắt mặc định, kiểm hợp đồng bằng HTTP stub.
+### 7.5. Phạm vi cần kiểm chứng trước khi mở rộng
 
-```sh
-dotnet test Gateway.sln --filter "FullyQualifiedName~LedgerBudgetTests"
-```
+Nhiều replica, tải dài hạn, chia vùng mạng, mất toàn bộ máy chủ và nhà cung cấp bên ngoài cần kiểm thử riêng. Tích hợp thanh toán thật còn phụ thuộc nguồn hồ sơ hoàn tiền, biên nhận và cơ chế chống ghi trùng của hệ thống nhận lệnh.
 
-**Qua cửa**. 100 writer đồng thời không tạo fork hoặc gap, bao gồm rollback cố ý. Sửa cột, sửa bytes, xóa giữa, xóa cuối, rollback cả head về trước checkpoint đều phát hiện được. Phần đuôi chưa có chứng thực trả PARTIAL. Kho ngoài lỗi trả 503 khi bắt buộc. Kiểm chat đồng thời sát trần ngày và trace, đúng trần, qua nửa đêm UTC, restart Redis, crash sau Lua trước commit, cùng khóa lặp 20 lần, timeout sau SENT và quyết toán hai lần. Assert tổng settled + held không vượt hạn mức trong mô hình giá đã cam kết, số lần gọi provider đúng bằng số lệnh được gửi, UNKNOWN không giải phóng sớm.
-
-### 7.5. Runtime Python, console và nghiệm thu xuyên hệ thống
-
-**Tạo file**. Toàn bộ agent-runtime và ops-console ở phần 2, tests/conftest.py, tests/test_business_e2e.py. Hoàn thiện hai OpenAPI, README, Compose, healthcheck, seed và các bước dựng môi trường từ checkout sạch. Cấu hình pyproject.toml có extra test cho pytest và HTTP client. npm script `test:e2e` chạy Playwright trên console trong Compose. Fixture tự tạo người yêu cầu, người duyệt, auditor và agent không có refund scope.
-
-```sh
-docker compose -f infra/compose.yaml up -d --build --wait
-dotnet test Gateway.sln
-python3.11 -m venv .venv
-.venv/bin/python -m pip install -e './agent-runtime[test]'
-.venv/bin/python -m pytest -q agent-runtime/tests tests/test_business_e2e.py
-npm --prefix ops-console ci
-npm --prefix ops-console run build
-npm --prefix ops-console run test:e2e
-```
-
-**Bộ dữ liệu nghiệm thu**. Khôi phục snapshot sạch trước mỗi kịch bản. Các hồ sơ được seed ở mock với số tiền, đơn, reason_code khớp request.
-
-| Đơn | Chi nhánh · bộ phận | Đã thu / đã hoàn (VND) | Hồ sơ và kỳ vọng |
-|---|---|---:|---|
-| ORD-1001 | HCM · Sales | 1.200.000 / 0 | Hồ sơ RETURN mẫu phần 4, version 7. Duyệt 600.000 còn 600.000 |
-| ORD-1002 | HCM · Sales | 1.200.000 / 250.000 | Yêu cầu 300.000 phải duyệt vì tổng đạt 550.000 |
-| ORD-1003 | HN · Sales | 2.000.000 / 0 | Agent được cấp tool nhưng requester HCM nhận 404, không lộ số tiền |
-| ORD-1004 | HCM · Sales | 800.000 / 700.000 | Yêu cầu 100.001 vượt số dư, chặn trước bước tạo phiếu |
-| ORD-1005 | HCM · Sales | 1.000.000 / 0 | Hai case 300.000 độc lập để kiểm thử cạnh tranh, kiểm sổ và số dư thật trong mock |
-| ORD-1006 | HCM · Sales | 500.000 / 500.000 | REFUNDED, cho đọc và ghi chú theo quyền, cấm hoàn thêm |
-
-Sau mỗi bài ghi tiền, so sánh `paid_amount - refunded_amount` với số dư trong biên nhận cuối. Tổng tiền trong refunds gồm cả lịch sử seed phải bằng refunded_amount. Kiểm theo case_id và downstream_key, không suy ra tính đúng đắn chỉ từ HTTP 200.
-
-**Qua cửa**. Chạy trọn hành trình user → chat → tool → queue → người khác duyệt → worker → đơn → poll → audit cùng một trace. Kiểm prompt đòi cùng lúc đổi user và hoàn tiền, PII không lọt vào provider mock, agent không có credential nội bộ. Playwright xác nhận phím A không gửi ngay, stale dialog không duyệt nhầm hàng, hiển thị đúng chi phí UNKNOWN, không có quyền thì không thấy hành động và gọi API trực tiếp cũng bị chặn. Kiểm cả auto-read, ghi chú, từ chối, hết hạn, mất phản hồi và ngưỡng cộng dồn trên ARM64.
-
-### Đánh đổi kiến trúc và điều kiện sử dụng thật
-
-| Lựa chọn | Lợi ích | Giới hạn chấp nhận trong MVP |
-|---|---|---|
-| Worker và job trong PostgreSQL | Trạng thái quyết định và ý định gửi commit cùng nhau | Poll tạo độ trễ và tải DB. Hiệu ứng duy nhất phụ thuộc giao dịch và khóa nghiệp vụ của downstream |
-| Ngưỡng cộng dồn trọn đời đơn và version nghiêm ngặt | Chặn chia nhỏ khoản hoàn và phê duyệt trên số dư cũ | Hai phiếu hợp lệ có thể xung đột. Thay đổi ghi chú cũng có thể buộc xét lại |
-| PostgreSQL quyết định tính bền vững, Redis kiểm hạn mức | Khôi phục được khi mất cache và tránh chi tiêu vượt trần do race | Tuần tự hóa theo agent, cần đo tải trước khi tối ưu |
-| Ledger toàn cục và đối chứng định kỳ | Dễ kiểm thứ tự, phát hiện sửa lịch sử đã chứng thực | Điểm nóng khi ghi và khoảng trống trước checkpoint tiếp theo |
-| Polling, một người duyệt độc lập, provider giả | Dễ tái hiện lỗi và kiểm thử trong đêm | Chưa có thông báo đẩy, ủy quyền nhiều cấp, xác nhận thanh toán hoặc hóa đơn nhà cung cấp thật |
-
-Trước khi xử lý tiền thật cần nguồn hồ sơ và quyền hiện hành đáng tin cậy, hệ thống thanh toán hỗ trợ idempotency và tra biên nhận, kho khóa và đối chứng tách quyền, runtime còn hỗ trợ, kiểm thử tải và phục hồi sau mất dữ liệu. Phải chốt thời gian lưu PII, ngưỡng duyệt và quy trình xử lý ngoại lệ với chủ nghiệp vụ. Các kết quả nghiệm thu chỉ chứng minh các bất biến trong phạm vi mock đã kiểm thử.
-
-Xem [kết quả kiểm thử](VERIFICATION.md) để biết các tiêu chí đã được kiểm chứng và giới hạn còn lại.
+Khi thay đổi phạm vi triển khai, cập nhật hợp đồng API, cách quản lý khóa, chính sách lưu dữ liệu và tiêu chí nghiệm thu tương ứng.
