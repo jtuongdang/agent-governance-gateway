@@ -21,6 +21,7 @@ public sealed partial class Store(DbContextOptions<Store> options, IConnectionMu
         m.Entity<Entry>().HasIndex(e => new { e.trace_id, e.seq });
         m.Entity<Entry>().HasOne<Run>().WithMany().HasForeignKey(e => e.trace_id);
         m.Entity<Run>().HasIndex(e => new { e.agent_id, e.created_at });
+        m.Entity<Account>().HasOne<Person>().WithOne().HasForeignKey<Account>(x => x.user_id);
         Features(m);
     }
     public override Task<int> SaveChangesAsync(CancellationToken token = default)
@@ -99,9 +100,15 @@ public sealed partial class Store(DbContextOptions<Store> options, IConnectionMu
                     tools = id == "billing-agent" ? ["orders.read", "orders.note", "orders.refund"] : ["orders.read"]
                 });
         }
+        if (!await Agents.AnyAsync(x => x.agent_id == "playground"))
+            Agents.Add(new Agent { agent_id = "playground", key_hash = "console-only", tools = ["orders.read", "orders.note", "orders.refund"] });
         SeedTools();
         await SaveChangesAsync();
         await Database.ExecuteSqlRawAsync("""
+        ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS reviewer_id uuid,
+            ADD COLUMN IF NOT EXISTS reviewer_version bigint,
+            ADD COLUMN IF NOT EXISTS review_reason text,
+            ADD COLUMN IF NOT EXISTS review_mac text;
         CREATE TABLE IF NOT EXISTS ledger_heads(singleton boolean primary key check(singleton),seq bigint not null,hash text not null);
         INSERT INTO ledger_heads VALUES(true,0,repeat('0',64)) ON CONFLICT DO NOTHING;
         CREATE OR REPLACE FUNCTION append_head() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -113,7 +120,7 @@ public sealed partial class Store(DbContextOptions<Store> options, IConnectionMu
         CREATE OR REPLACE TRIGGER update_ledger AFTER INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION append_head();
         GRANT USAGE ON SCHEMA public TO gateway;
         GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA public TO gateway;
-        REVOKE INSERT ON agents,principals FROM gateway;
+        GRANT INSERT,UPDATE ON agents,principals,accounts TO gateway;
         GRANT UPDATE ON policies,tool_registry,approval_tickets,execution_results TO gateway;
         REVOKE INSERT ON tool_registry,ledger_heads FROM gateway;
         GRANT UPDATE ON llm_usage_logs TO gateway;
@@ -121,12 +128,14 @@ public sealed partial class Store(DbContextOptions<Store> options, IConnectionMu
         BEGIN
           IF NEW.frozen_payload<>OLD.frozen_payload OR NEW.payload_hash<>OLD.payload_hash OR NEW.operation_id<>OLD.operation_id
             OR NEW.expires_at<>OLD.expires_at OR NEW.requested_by_user_id<>OLD.requested_by_user_id
-            OR NOT ((OLD.status='PENDING' AND NEW.status IN ('APPROVED','REJECTED','EXPIRED'))
+            OR (OLD.reviewer_id IS NOT NULL AND (NEW.reviewer_id IS DISTINCT FROM OLD.reviewer_id OR NEW.review_mac IS DISTINCT FROM OLD.review_mac))
+            OR NOT ((OLD.status='PENDING' AND NEW.status='PENDING' AND OLD.reviewer_id IS NULL AND NEW.reviewer_id IS NOT NULL AND NEW.reviewer_id<>NEW.requested_by_user_id)
+              OR (OLD.status='PENDING' AND NEW.status IN ('APPROVED','REJECTED','EXPIRED'))
               OR (OLD.status='APPROVED' AND NEW.status='EXECUTING')
               OR (OLD.status='EXECUTING' AND NEW.status IN ('EXECUTED','FAILED'))) THEN
             RAISE EXCEPTION 'Illegal ticket change';
           END IF;
-          IF OLD.status='PENDING' AND NEW.status<>'EXPIRED' AND (clock_timestamp()>=NEW.expires_at OR NEW.approver_id IS NULL) THEN
+          IF OLD.status='PENDING' AND NEW.status<>'EXPIRED' AND (clock_timestamp()>=NEW.expires_at OR (NEW.status<>'PENDING' AND NEW.approver_id IS NULL)) THEN
             RAISE EXCEPTION 'Expired' USING ERRCODE='P1001';
           END IF;
           RETURN NEW;

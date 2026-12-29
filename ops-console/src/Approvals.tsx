@@ -1,3 +1,4 @@
+import { Split } from "./Split";
 import { useState, useEffect, useRef } from "react";
 import {
   RefreshCw,
@@ -49,7 +50,13 @@ export function CopyId({ value }: { value: string }) {
     </button>
   );
 }
-export function Approvals({ auth }: { auth: Session }) {
+export function Approvals({
+  auth,
+  active,
+}: {
+  auth: Session;
+  active: boolean;
+}) {
   const [rows, setRows] = useState<Row[]>([]),
     [status, setStatus] = useState("PENDING"),
     [filter, setFilter] = useState(""),
@@ -77,10 +84,13 @@ export function Approvals({ auth }: { auth: Session }) {
     !error &&
     !busy;
   useEffect(() => {
+    if (!active) return;
+    tick(Date.now());
     const t = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
   useEffect(() => {
+    if (!active) return;
     let live = true;
     async function refresh() {
       const q = new URLSearchParams({ status, limit: "50" });
@@ -130,6 +140,7 @@ export function Approvals({ auth }: { auth: Session }) {
       clearInterval(t);
     };
   }, [
+    active,
     status,
     filter,
     agent,
@@ -168,7 +179,7 @@ export function Approvals({ auth }: { auth: Session }) {
     if (!current || !decision || !allowed || !reason.trim()) return;
     lock(true);
     try {
-      await api(
+      const outcome = await api(
         auth,
         "approvals/" + selected + "/" + decision,
         "POST",
@@ -176,7 +187,11 @@ export function Approvals({ auth }: { auth: Session }) {
         current.version,
       );
       inform(
-        decision === "approve" ? "Đã duyệt, chờ thi hành" : "Đã từ chối phiếu",
+        outcome.stage === 2
+          ? "Đã duyệt cấp 1, chờ trưởng bộ phận"
+          : decision === "approve"
+            ? "Đã duyệt, chờ thi hành"
+            : "Đã từ chối phiếu",
       );
     } catch (e) {
       inform(err(e) + " · Đã yêu cầu tải lại");
@@ -189,7 +204,12 @@ export function Approvals({ auth }: { auth: Session }) {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.isComposing) return;
+      if (
+        !active ||
+        e.isComposing ||
+        (!decision && document.querySelector("dialog[open]"))
+      )
+        return;
       if (decision) {
         if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
           e.preventDefault();
@@ -285,7 +305,7 @@ export function Approvals({ auth }: { auth: Session }) {
           {error || notice}
         </div>
       )}
-      <main className="split">
+      <Split>
         <section className="queue">
           <div className="scroll">
             <table>
@@ -303,7 +323,7 @@ export function Approvals({ auth }: { auth: Session }) {
                     "Agent",
                     "Chi nhánh",
                     "Tạo lúc",
-                    "Policy",
+                    "Chính sách",
                     "Trace",
                   ].map((s) => (
                     <th key={s}>{s}</th>
@@ -382,6 +402,7 @@ export function Approvals({ auth }: { auth: Session }) {
             <section className="sub">
               <ClipboardCheck size={16} />
               <strong>{current.order_id}</strong>
+              {current.levels === 2 && <b>Cấp {current.stage}/2</b>}
               <span className={"tag " + current.status}>
                 {labels[current.status]}
               </span>
@@ -444,7 +465,7 @@ export function Approvals({ auth }: { auth: Session }) {
                 <p>{current.ai_rationale}</p>
               </div>
               <section className="tabs">
-                {["Frozen JSON", "Quyết định", "Lịch sử"].map((l, i) => (
+                {["Dữ liệu gốc", "Quyết định", "Lịch sử"].map((l, i) => (
                   <button
                     key={i}
                     className={tab === i ? "chosen" : ""}
@@ -476,6 +497,8 @@ export function Approvals({ auth }: { auth: Session }) {
                 <pre>
                   {JSON.stringify(
                     {
+                      reviewer: current.reviewer_id,
+                      review_reason: current.review_reason,
                       approver: current.approver_id,
                       reason: current.decision_reason,
                       execution: current.execution,
@@ -519,7 +542,7 @@ export function Approvals({ auth }: { auth: Session }) {
         ) : (
           <aside className="empty">Chọn phiếu để xem nội dung</aside>
         )}
-      </main>
+      </Split>
       <dialog ref={dialog} onCancel={() => ask("")}>
         <h2>
           {decision === "approve" ? "Xác nhận phê duyệt" : "Từ chối yêu cầu"}
@@ -550,7 +573,7 @@ export function Approvals({ auth }: { auth: Session }) {
             disabled={!allowed || !reason.trim()}
             onClick={submit}
           >
-            Xác nhận ⌘ ↵
+            Xác nhận (Ctrl / ⌘ + Enter)
           </button>
         </footer>
       </dialog>

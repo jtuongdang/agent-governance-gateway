@@ -2,6 +2,7 @@ using Gateway.Domain;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 namespace Gateway.Infrastructure;
+
 public sealed partial class Engine
 {
     static void Integrity(Operation o, Ticket? t)
@@ -29,8 +30,10 @@ public sealed partial class Engine
         if (d.Code != o.decision || d.Rule?.policy_id != o.policy_id || d.Rule?.version != o.policy_version) throw new Fault(409, "POLICY_CHANGED");
         if (t != null && approved)
         {
+            await VerifyReview(o, t);
+            var senior = TwoLevels(o);
             if (t.approver_id == o.requested_by_user_id || !Canon.Same(DecisionMac(o, t), t.decision_mac ?? "") ||
-                !await db.People.AnyAsync(p => p.user_id == t.approver_id && p.active && p.branch == o.branch && p.version == t.approver_version && p.permissions.Contains("approvals.decide")))
+                !await db.People.AnyAsync(p => p.user_id == t.approver_id && p.active && p.branch == o.branch && p.version == t.approver_version && p.permissions.Contains("approvals.decide") && (!senior || (p.role == "FinanceLead" && p.permissions.Contains("approvals.final")))))
                 throw new Fault(409, "APPROVAL_INVALID");
         }
     }

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using MediatR;
 using StackExchange.Redis;
 using System.Text.Json;
+using Prometheus;
 
 var b = WebApplication.CreateBuilder(args);
 b.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 65536);
@@ -13,14 +14,19 @@ b.Services.AddDbContext<Store>(o => o.UseNpgsql(Store.Env("DB")));
 b.Services.AddSingleton<Identity>();
 b.Services.AddScoped<ITraceStore>(s => s.GetRequiredService<Store>());
 b.Services.AddMediatR(c => c.RegisterServicesFromAssemblyContaining<CreateTrace>());
+Sessions.Configure(b.Services);
 Features.Register(b.Services);
 var app = b.Build();
 if (Environment.GetEnvironmentVariable("INIT_DB") == "yes")
 {
     using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<Store>().Init();
+    var db = scope.ServiceProvider.GetRequiredService<Store>();
+    await db.Init();
+    await Sessions.Bootstrap(db);
     return;
 }
+app.UseRouting();
+app.UseHttpMetrics();
 app.Use(async (ctx, next) =>
 {
     try { await next(); }
@@ -72,7 +78,24 @@ app.Use(async (ctx, next) =>
         });
     }
 });
-app.MapGet("/health", async (Store db) => new { ok = await db.Database.CanConnectAsync() && (await db.Redis.PingAsync()).TotalSeconds < 2 });
+Sessions.Map(app);
+app.MapGet("/health", async (Store db) =>
+{
+    Store.Healthy();
+    var ok = await db.Database.CanConnectAsync() && (await db.Redis.PingAsync()).TotalSeconds < 2;
+    return Results.Json(new { ok }, statusCode: ok ? 200 : 503);
+});
+app.MapGet("/metrics", async (HttpContext ctx) =>
+{
+    var key = Environment.GetEnvironmentVariable("METRICS_KEY");
+    if (string.IsNullOrEmpty(key) || !Canon.Same(ctx.Request.Headers.Authorization.ToString(), "Bearer " + key))
+    {
+        ctx.Response.StatusCode = 401;
+        return;
+    }
+    ctx.Response.ContentType = "text/plain; version=0.0.4; charset=utf-8";
+    await Metrics.DefaultRegistry.CollectAndExportAsTextAsync(ctx.Response.Body, ctx.RequestAborted);
+});
 app.MapMethods("/v1/{**path}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext ctx, Store db, Identity identity, ISender sender, string path) =>
 {
     var req = ctx.Request;
@@ -81,7 +104,11 @@ app.MapMethods("/v1/{**path}", ["GET", "POST", "PUT", "DELETE"], async (HttpCont
     bool delegated = path == "traces" || path.StartsWith("gateway/") || path.StartsWith("operations/");
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers["X-Trace-Id"] = Guid.NewGuid().ToString();
-    var who = await identity.Authenticate(db, H("Authorization"), H("X-Agent-Id"), H("X-Agent-Key"), delegated);
+    if (!Sessions.Local && req.Headers.ContainsKey("Authorization") &&
+        (!delegated || string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ACCESS_ISSUER")))) throw new Fault(401, "LAB_TOKEN_DISABLED");
+    var who = !delegated && !req.Headers.ContainsKey("Authorization")
+        ? await Sessions.Current(ctx, db) ?? throw new Fault(401, "INVALID_CREDENTIALS")
+        : await identity.Authenticate(db, H("Authorization"), H("X-Agent-Id"), H("X-Agent-Key"), delegated);
     ctx.Items["caller"] = who;
     var body = JsonSerializer.SerializeToElement(new { });
     if (req.Method is "POST" or "PUT")

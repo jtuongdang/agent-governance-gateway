@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using StackExchange.Redis;
 namespace Gateway.Infrastructure;
+
 public sealed partial class Store
 {
     public DbSet<Usage> Usages => Set<Usage>();
@@ -87,7 +88,7 @@ public sealed partial class Store
         if (!c.Who.Agent!.can_chat) throw new Fault(403, "SCOPE_DENIED");
         return UsageReply(await Usages.SingleOrDefaultAsync(u => u.usage_id == id && u.trace_id == c.Trace) ?? throw new Fault(404, "NOT_FOUND"), false);
     }
-    public async Task<Reply> Chat(Call c, ILlmProvider provider)
+    public async Task<Reply> Chat(Call c, ModelRouter router)
     {
         c.Who.Need("llm.chat");
         var a = c.Who.Agent!;
@@ -95,6 +96,7 @@ public sealed partial class Store
         c.Body.Fields("messages", "task_tier", "max_output_tokens");
         var tier = c.Body.Str("task_tier");
         if (tier is not ("cheap_fast" or "reasoning")) throw new Fault(400, "INVALID_TIER");
+        var route = router.Get(tier);
         bool cheap = tier == "cheap_fast";
         var limit = (int)c.Body.Num("max_output_tokens", cheap ? 512 : 2048);
         var messages = c.Body.GetProperty("messages");
@@ -109,10 +111,10 @@ public sealed partial class Store
             safe.Add(new { role, content });
         }
         var input = JsonSerializer.SerializeToElement(safe);
-        int bound = Encoding.UTF8.GetByteCount(Canon.Write(input)) + 32;
+        int bound = Encoding.UTF8.GetByteCount(Canon.Write(input)) + (route.Backend is "ollama" or "compatible" ? 1024 : 32);
         if (bound > (cheap ? 4096 : 8192)) throw new Fault(400, "INPUT_LIMIT");
         var run = await Owned(c, false);
-        if (await Usages.AnyAsync(x => x.provider == provider.GetType().Name && x.error_code == "RATE_BREACH")) throw new Fault(503, "PROVIDER_DISABLED");
+        if (await Usages.AnyAsync(x => x.provider == route.Backend && x.model == route.Model && x.error_code == "RATE_BREACH")) throw new Fault(503, "PROVIDER_DISABLED");
         var hash = Canon.Mac(Env("MAC_SECRET"), Canon.Json(new { c.Trace, c.Body }));
         var u = new Usage
         {
@@ -122,11 +124,12 @@ public sealed partial class Store
             user_id = c.Who.User.user_id,
             request_hash = hash,
             task_tier = tier,
-            model = cheap ? "mock-fast-v1" : "mock-reason-v1",
-            provider = provider.GetType().Name,
+            model = route.Model,
+            provider = route.Backend,
             status = "RESERVED",
-            input_rate = cheap ? 100 : 1000,
-            output_rate = cheap ? 400 : 4000,
+            price_version = route.Backend == "mock" ? "lab-1" : $"{route.Backend}:{route.Input}:{route.Output}",
+            input_rate = route.Input,
+            output_rate = route.Output,
             input_bound = bound,
             output_limit = limit
         };
@@ -154,7 +157,7 @@ public sealed partial class Store
         }
         try
         {
-            var response = await provider.Chat(u, input);
+            var response = await route.Provider.Chat(u, input);
             u.response_ciphertext = Encrypt(u, response.Message);
             u.purge_at = DateTime.UtcNow.AddMinutes(15);
             u.provider_request_id = response.RequestId;

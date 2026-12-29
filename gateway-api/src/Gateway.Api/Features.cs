@@ -9,8 +9,7 @@ static partial class Features
     public static void Register(IServiceCollection services)
     {
         services.AddSingleton<Orders>();
-        if (Environment.GetEnvironmentVariable("LLM_ENDPOINT") != null) services.AddSingleton<ILlmProvider, HttpProvider>();
-        else services.AddSingleton<ILlmProvider, MockProvider>();
+        services.AddSingleton(new ModelRouter());
         services.AddScoped<Engine>();
         services.AddScoped<IOperations>(s => s.GetRequiredService<Engine>());
         services.AddHostedService<Worker>();
@@ -22,6 +21,9 @@ static partial class Features
         if (req.Method != "GET") Store.Healthy();
         if (path == "gateway/tools/execute" && req.Method == "POST") return sender.Send(new ExecuteTool(call));
         if (parts is ["operations", var op] && req.Method == "GET") return db.Result(call, Guid.Parse(op));
+        if (parts[0] is "play" or "registry") return Playground.Route(db, call, req.Method, parts, sender, ctx.RequestServices.GetRequiredService<ModelRouter>());
+        if (parts[0] == "directory") return DirectoryApi.Route(db, call, req.Method, parts);
+        if (path == "simulation" && req.Method == "POST") return db.Simulate(call);
         if (parts[0] == "policies" && parts.Length <= 2)
         {
             if (req.Method == "DELETE") call = call with { Body = JsonSerializer.SerializeToElement(new { change_reason = req.Headers["X-Change-Reason"].ToString() }) };
@@ -29,7 +31,9 @@ static partial class Features
         }
         var engine = ctx.RequestServices.GetRequiredService<Engine>();
         var query = req.Query.ToDictionary(p => p.Key, p => p.Value.ToString());
-        if (path == "gateway/llm/chat" && req.Method == "POST") return db.Chat(call, ctx.RequestServices.GetRequiredService<ILlmProvider>());
+        if (path == "overview" && req.Method == "GET") return db.Overview(call, query);
+        if (path == "notifications" && req.Method is "GET" or "POST") return db.Notifications(call, req.Method == "POST");
+        if (path == "gateway/llm/chat" && req.Method == "POST") return db.Chat(call, ctx.RequestServices.GetRequiredService<ModelRouter>());
         if (req.Method == "GET")
         {
             if (parts is ["gateway", "llm", "usage", var usage]) return db.GetUsage(call, Guid.Parse(usage));

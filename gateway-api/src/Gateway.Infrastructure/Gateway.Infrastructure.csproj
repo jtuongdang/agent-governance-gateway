@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk"><ItemGroup>
   <ProjectReference Include="../Gateway.Application/Gateway.Application.csproj"/>
-  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11"/>
+  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2"/>
   <PackageReference Include="StackExchange.Redis" Version="2.8.31"/>
-  <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.14.0"/>
+  <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2"/>
+  <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 </ItemGroup></Project>

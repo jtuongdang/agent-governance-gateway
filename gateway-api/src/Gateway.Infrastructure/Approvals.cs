@@ -4,8 +4,27 @@ using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using System.Text.Json;
 namespace Gateway.Infrastructure;
+
 public sealed partial class Engine
 {
+    static bool TwoLevels(Operation o) => o.tool_name == "orders.refund" &&
+        JsonSerializer.Deserialize<JsonElement>(o.resource_snapshot).GetProperty("refunded_amount").GetInt64()
+        + JsonSerializer.Deserialize<JsonElement>(o.frozen_payload).Num("amount") > 1000000;
+
+    static bool Eligible(Ticket t, Operation o, Person u) =>
+        t.reviewer_id != u.user_id && (!TwoLevels(o) ||
+            (t.reviewer_id == null ? u.role == "FinanceApprover" : u.role == "FinanceLead" && u.permissions.Contains("approvals.final")));
+
+    static string ReviewMac(Operation o, Ticket t) => Sign("review-v1", new { o.envelope_mac, t.ticket_id, t.reviewer_id, t.reviewer_version, t.review_reason });
+    async Task VerifyReview(Operation o, Ticket t)
+    {
+        if (!TwoLevels(o)) return;
+        if (t.reviewer_id == null || t.reviewer_id == t.requested_by_user_id || t.reviewer_id == t.approver_id ||
+            !Canon.Same(ReviewMac(o, t), t.review_mac ?? "") ||
+            !await db.People.AnyAsync(p => p.user_id == t.reviewer_id && p.active && p.role == "FinanceApprover" &&
+                p.permissions.Contains("approvals.decide") && p.branch == t.branch && p.version == t.reviewer_version))
+            throw new Fault(409, "REVIEW_INVALID");
+    }
     static object View(Ticket t, Operation o, Job? j, Actor who, DateTime now, bool detail)
     {
         var args = JsonSerializer.Deserialize<JsonElement>(t.frozen_payload);
@@ -14,10 +33,14 @@ public sealed partial class Engine
         var projected = resource.GetProperty("refunded_amount").GetInt64() + amount;
         var user = who.User;
         bool can = t.status == "PENDING" && now < t.expires_at && user.user_id != t.requested_by_user_id && who.Mfa &&
-            user.department == "Finance" && user.permissions.Contains("approvals.decide");
+            user.department == "Finance" && user.permissions.Contains("approvals.decide") && Eligible(t, o, user);
         return new
         {
             t.ticket_id,
+            t.reviewer_id,
+            review_reason = detail ? t.review_reason : null,
+            levels = TwoLevels(o) ? 2 : 1,
+            stage = t.reviewer_id == null ? 1 : 2,
             t.operation_id,
             t.trace_id,
             t.status,
@@ -94,6 +117,7 @@ public sealed partial class Engine
         if (prior.status != "PENDING") throw new Fault(409, prior.status == "EXPIRED" ? "TICKET_EXPIRED" : "ALREADY_DECIDED");
         var o = await db.Ops.AsNoTracking().SingleAsync(x => x.operation_id == prior.operation_id);
         Integrity(o, prior);
+        if (!Eligible(prior, o, u)) throw new Fault(403, "WRONG_REVIEW_STAGE");
         long current = o.resource_version;
         if (approve)
         {
@@ -111,6 +135,7 @@ public sealed partial class Engine
             var t = (await db.Tickets.FromSqlInterpolated($"SELECT * FROM approval_tickets WHERE ticket_id={id} FOR UPDATE").ToListAsync()).Single();
             if (t.status != "PENDING") throw new Fault(409, "ALREADY_DECIDED");
             Store.CheckVersion(c, t.version);
+            if (!Eligible(t, o, u)) throw new Fault(403, "WRONG_REVIEW_STAGE");
             Integrity(o, t);
             if (!Canon.Same(c.Body.Str("expected_payload_hash"), t.payload_hash)) throw new Fault(409, "PAYLOAD_INTEGRITY");
             if (!await db.People.AnyAsync(x => x.user_id == u.user_id && x.version == u.version && x.active)) throw new Fault(403, "ACCESS_REVOKED");
@@ -123,6 +148,14 @@ public sealed partial class Engine
                 await db.Audit(t.trace_id, t.status, new { t.ticket_id }); await tx.CommitAsync();
                 throw new Fault(409, "TICKET_EXPIRED");
             }
+            if (approve && TwoLevels(o) && t.reviewer_id == null)
+            {
+                t.reviewer_id = u.user_id; t.reviewer_version = u.version; t.review_reason = reason; t.review_mac = ReviewMac(o, t);
+                await db.Audit(t.trace_id, "LEVEL_ONE_APPROVED", new { t.ticket_id, t.reviewer_id, t.payload_hash }, c.Who);
+                await tx.CommitAsync();
+                return new(202, new { t.ticket_id, t.status, t.version, stage = 2 }, Version: t.version);
+            }
+            if (approve) await VerifyReview(o, t);
             t.status = approve ? "APPROVED" : "REJECTED";
             t.approver_id = u.user_id; t.approver_version = u.version; t.decided_at = now; t.decision_reason = reason;
             t.decision_mac = approve ? DecisionMac(o, t) : Sign("reject", new { t.ticket_id, reason, u.user_id });

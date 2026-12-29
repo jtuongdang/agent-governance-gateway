@@ -1,7 +1,16 @@
+import { Split } from "./Split";
 import { useState, useEffect } from "react";
 import { Plus, Copy, Trash2, ShieldCheck, Search } from "lucide-react";
 import { api, time, err, short, type Row, type Session } from "./client";
 import { CopyId } from "./Approvals";
+const fieldNames: Record<string, string> = {
+  policy_id: "Mã chính sách",
+  name: "Tên chính sách",
+  priority: "Độ ưu tiên",
+  tool_name: "Công cụ",
+  decision: "Quyết định",
+  risk_tier: "Mức rủi ro",
+};
 const blank = {
   policy_id: "",
   tool_name: "orders.refund",
@@ -126,7 +135,54 @@ export function Policies({ auth }: { auth: Session }) {
     [match, rule] = useState(""),
     [text, write] = useState(""),
     [busy, lock] = useState(false);
+  const [sample, example] = useState("600000"),
+    [simulation, preview] = useState("");
+  async function simulate() {
+    try {
+      const policy = {
+        ...Object.fromEntries(Object.keys(blank).map((k) => [k, draft[k]])),
+        predicate: JSON.parse(text),
+        change_reason: "preview",
+      };
+      const args: Row = { order_id: "ORD-1001" };
+      if (draft.tool_name === "orders.note") args.text = "Ghi chú";
+      if (draft.tool_name === "orders.refund")
+        Object.assign(args, {
+          amount: Number(sample),
+          case_id: "cd710278-72e8-4241-a502-4ef5a261b801",
+          currency: "VND",
+          reason_code: "RETURN",
+        });
+      const result = await api(auth, "simulation", "POST", {
+        policy,
+        user_role: "Manager",
+        branch: "HCM",
+        agent_id: "billing-agent",
+        args,
+        order: {
+          branch: "HCM",
+          department: "Sales",
+          status: "PAID",
+          paid_amount: 2000000,
+          refunded_amount: 0,
+        },
+      });
+      preview(
+        [
+          result.decision,
+          result.reason,
+          result.policy,
+          result.levels ? result.levels + " cấp duyệt" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    } catch (x) {
+      preview(err(x));
+    }
+  }
   function edit(p: Row, copy = false) {
+    preview("");
     choose(p.version && !copy ? p : null);
     set({
       ...p,
@@ -210,7 +266,7 @@ export function Policies({ auth }: { auth: Session }) {
           Thêm quy tắc
         </button>
       </section>
-      <main className="split matrix">
+      <Split matrix>
         <section className="queue">
           <div className="scroll">
             <table>
@@ -220,12 +276,12 @@ export function Policies({ auth }: { auth: Session }) {
                     "Ưu tiên ↓",
                     "Bật",
                     "Công cụ",
-                    "Policy ID",
+                    "Mã chính sách",
                     "Tên",
                     "Quyết định",
                     "Rủi ro",
                     "Điều kiện",
-                    "Version",
+                    "Phiên bản",
                     "Epoch",
                     "Cập nhật",
                     "Người sửa",
@@ -249,7 +305,14 @@ export function Policies({ auth }: { auth: Session }) {
                       onClick={() => edit(r)}
                     >
                       <td>{r.priority}</td>
-                      <td>{r.enabled ? "●" : "○"}</td>
+                      <td>
+                        <span
+                          className={r.enabled ? "ALLOW" : "DENY"}
+                          aria-label={r.enabled ? "Bật" : "Tắt"}
+                        >
+                          {r.enabled ? "●" : "○"}
+                        </span>
+                      </td>
                       <td>{r.tool_name}</td>
                       <td>{r.policy_id}</td>
                       <td>{r.name}</td>
@@ -259,7 +322,9 @@ export function Policies({ auth }: { auth: Session }) {
                         </span>
                       </td>
                       <td>{r.risk_tier}</td>
-                      <td>{JSON.stringify(r.predicate)}</td>
+                      <td title={JSON.stringify(r.predicate)}>
+                        {JSON.stringify(r.predicate)}
+                      </td>
                       <td>{r.version}</td>
                       <td>{r.policy_epoch}</td>
                       <td>{time(r.updated_at)}</td>
@@ -287,7 +352,7 @@ export function Policies({ auth }: { auth: Session }) {
           >
             {["policy_id", "name", "priority"].map((k) => (
               <label key={k}>
-                {k}
+                {fieldNames[k]}
                 <input
                   value={draft[k]}
                   disabled={k === "policy_id" && !!base}
@@ -315,7 +380,7 @@ export function Policies({ auth }: { auth: Session }) {
               ],
             }).map(([field, values]) => (
               <label key={field}>
-                {field}
+                {fieldNames[field]}
                 <select
                   disabled={field === "tool_name" && !!base}
                   value={draft[field]}
@@ -351,6 +416,20 @@ export function Policies({ auth }: { auth: Session }) {
                 onChange={(e) => write(e.target.value)}
               />
             </label>
+            <details>
+              <summary>Mô phỏng trước khi lưu</summary>
+              <p>Manager · HCM · billing-agent · đơn 2.000.000 ₫ chưa hoàn</p>
+              {draft.tool_name === "orders.refund" && (
+                <input
+                  aria-label="Khoản hoàn mẫu"
+                  type="number"
+                  value={sample}
+                  onChange={(e) => example(e.target.value)}
+                />
+              )}
+              <button onClick={simulate}>Đánh giá bản nháp</button>
+              <p>{simulation}</p>
+            </details>
             <label>
               Lý do thay đổi
               <input
@@ -386,7 +465,7 @@ export function Policies({ auth }: { auth: Session }) {
             </footer>
           </fieldset>
         </aside>
-      </main>
+      </Split>
     </>
   );
 }
@@ -531,11 +610,11 @@ export function Monitor({ auth }: { auth: Session }) {
                 "Giờ",
                 "Agent",
                 "Trace",
-                "Usage",
-                "Tier",
-                "Model",
-                "Input",
-                "Output",
+                "Mã lượt gọi",
+                "Chế độ",
+                "Mô hình",
+                "Token vào",
+                "Token ra",
                 "Giữ (µUSD)",
                 "Phí (µUSD)",
                 "Trạng thái",
@@ -576,7 +655,7 @@ export function Monitor({ auth }: { auth: Session }) {
           </tbody>
         </table>
       </div>
-      <main className="split">
+      <Split>
         <div className="scroll">
           <section className="sub">
             <strong>Nhật ký sự kiện</strong>
@@ -586,13 +665,13 @@ export function Monitor({ auth }: { auth: Session }) {
             <thead>
               <tr>
                 {[
-                  "Seq",
+                  "STT",
                   "Giờ",
                   "Sự kiện",
                   "Tác nhân",
-                  "Actor ID",
-                  "Tool",
-                  "Policy",
+                  "Mã tác nhân",
+                  "Công cụ",
+                  "Chính sách",
                   "Kết quả",
                   "HTTP",
                   "Lần gửi",
@@ -630,10 +709,13 @@ export function Monitor({ auth }: { auth: Session }) {
             <div className="empty">Chọn một lượt gọi hoặc nhập Trace ID</div>
           )}
         </div>
-        <aside className="pad scroll">
+        <aside className="scroll">
+          <section className="sub">
+            <strong>Chi tiết sự kiện</strong>
+          </section>
           {event && <pre>{JSON.stringify(event, null, 2)}</pre>}
         </aside>
-      </main>
+      </Split>
     </>
   );
 }

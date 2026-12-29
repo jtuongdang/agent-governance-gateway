@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 namespace Gateway.Domain;
+
 [Table("tool_registry")]
 public class Tool : Versioned
 {
@@ -74,6 +75,10 @@ public class Ticket : Versioned
     public DateTime created_at { get; set; }
     public DateTime expires_at { get; set; }
     public DateTime? decided_at { get; set; }
+    public Guid? reviewer_id { get; set; }
+    public long? reviewer_version { get; set; }
+    public string? review_reason { get; set; }
+    public string? review_mac { get; set; }
     public Guid? approver_id { get; set; }
     public long? approver_version { get; set; }
     public string? decision_reason { get; set; }

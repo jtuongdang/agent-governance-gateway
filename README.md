@@ -1,8 +1,10 @@
 # AI Agent Governance Gateway
 
-MVP cho phép agent đọc đơn, ghi chú và đề nghị hoàn tiền qua một Gateway có chính sách, phê duyệt của người độc lập, kiểm toán và hạn mức chi phí. Phạm vi là lab một tổ chức với đơn hàng VND giả lập.
+Gateway kiểm soát thao tác của AI Agent trên đơn hàng VND giả lập. Sentinel cung cấp tài khoản TOTP hoặc SSO, phân quyền, Playground, xét duyệt một hoặc hai cấp, kiểm toán và theo dõi chi phí. Đây là môi trường thử nghiệm một tổ chức.
 
-[Thiết kế Phase 0](PHASE-0-TDD.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml) · [Kiểm thử và giới hạn](VERIFICATION.md)
+[Giao diện Sentinel](docs/OPERATIONS.md#làm-việc-với-các-tab) · [Hướng dẫn Phase 6–10](docs/OPERATIONS.md) · [API Console](contracts/console.openapi.yaml) · [Kết quả kiểm thử](VERIFICATION.md)
+
+[Thiết kế Phase 0](PHASE-0-TDD.md) · [Sơ đồ UML và ERD đến Phase 5](docs/UML/README.md) · [API Gateway](contracts/gateway.openapi.yaml) · [API nội bộ](contracts/orders.openapi.yaml)
 
 ## Giao diện Sentinel
 
@@ -29,7 +31,11 @@ Bản xem trước giao diện desktop với dữ liệu giả lập. Trong hộ
 
 </details>
 
-## Chạy demo trên macOS ARM64
+## Chạy bản HTTPS
+
+Cần Docker Compose v2.24.4 trở lên, Python 3.11+, OpenSSL và Docker đang chạy. Từ thư mục gốc chạy `bash infra/https.sh` để mở [Sentinel qua HTTPS](https://localhost:8443). Bản local dùng chứng chỉ tự ký. Tài khoản khởi tạo và mã TOTP nằm trong `.local/enrollment.json`. Xem [cách cấp tài khoản và cấu hình nhà cung cấp AI](docs/OPERATIONS.md). Dừng bằng `bash infra/https.sh down`. Bản HTTPS dùng volume riêng với bản demo HTTP.
+
+## Chạy demo HTTP trên macOS ARM64
 
 Cần Docker Desktop đang chạy, Docker Compose v2, Python 3.11 trở lên và OpenSSL. Chạy lệnh từ thư mục gốc repo. Lần đầu cần mạng để tải image và package.
 
@@ -37,7 +43,7 @@ Cần Docker Desktop đang chạy, Docker Compose v2, Python 3.11 trở lên và
 bash infra/up.sh
 ```
 
-Mở [Sentinel](http://127.0.0.1:5178). Script khởi tạo khóa cục bộ, PostgreSQL 16, Redis 7, mock đơn hàng, Gateway .NET 8 và console React. Dịch vụ phát token thử nghiệm chạy bằng CLI riêng. Không gửi khóa ký hoặc mật khẩu DB cho agent.
+Mở [Sentinel](http://127.0.0.1:5178). Script khởi tạo khóa cục bộ, PostgreSQL 16, Redis 7, mock đơn hàng, Gateway .NET 10 và console React. Dịch vụ phát token thử nghiệm chạy bằng CLI riêng. Không gửi khóa ký hoặc mật khẩu DB cho agent.
 
 1. Chạy một trong các lệnh sau để đọc đơn, ghi chú và đề nghị hoàn. Chạy từng lệnh riêng. Lệnh cuối đợi tối đa 3 phút để người vận hành xử lý phiếu.
 
@@ -47,7 +53,7 @@ Mở [Sentinel](http://127.0.0.1:5178). Script khởi tạo khóa cục bộ, Po
    bash infra/agent.sh 'Refund ORD-1002 300000 cd710278-72e8-4241-a502-4ef5a261b802' --wait 180
    ```
 
-2. Trong terminal thứ hai, tạo token phê duyệt và dán vào ô Access token. Lệnh dùng clipboard của macOS. Chỉ sử dụng token lab trên máy cá nhân.
+2. Trong terminal thứ hai, tạo token phê duyệt và chọn **Dùng token thử nghiệm** ở màn hình đăng nhập, dán token và chọn **Mở console**. Lệnh dùng clipboard của macOS. Chỉ sử dụng token lab trên máy cá nhân.
 
    ```sh
    python3 infra/issue.py FinanceApprover | pbcopy
@@ -76,13 +82,13 @@ USER_JWT="$(python3 infra/issue.py Manager billing-agent)" docker compose -f inf
 
 ## Chạy kiểm thử
 
-Ngoài các công cụ trên, cần SDK .NET 8.0.4xx, Node 22.12+ hoặc 24, npm, Google Chrome và các cổng loopback 5178, 55432, 56379, 57443, 57444 trống. Dừng stack demo trước khi chạy. Bài thử tạo database riêng ngẫu nhiên, dùng Redis DB 13, bật fault injection riêng cho mock và tự dừng dịch vụ khi thoát.
+Ngoài các công cụ trên, cần SDK .NET 10.0.x, Node 22.12+ hoặc 24, npm, Google Chrome và các cổng loopback 5178, 55432, 56379, 57443, 57444 trống. Dừng stack demo trước khi chạy. Bài thử tạo database riêng ngẫu nhiên, dùng Redis DB 13, bật fault injection riêng cho mock và tự dừng dịch vụ khi thoát.
 
 ```sh
 bash infra/check.sh
 ```
 
-Để chạy riêng từng mốc trong quá trình phát triển, dùng `bash infra/setup.sh`, `dotnet build Gateway.sln` và `python3 tests/check.py 3`. Thay 3 bằng 1–5 để chạy tích lũy. Phase 5 cần `npm --prefix ops-console ci`. Sau đó chạy `bash infra/down.sh`.
+Để chạy riêng từng mốc trong quá trình phát triển, dùng `bash infra/setup.sh`, `dotnet build Gateway.sln` và `python3 tests/check.py 3`. Thay 3 bằng 1–10 để chạy tích lũy. Từ Phase 5 cần `npm --prefix ops-console ci`, từ Phase 7 cần môi trường Python MCP do `infra/check.sh` thiết lập. Dùng `TEST_OLLAMA=1 bash infra/check.sh` để kiểm thử thêm Qwen 2.5 1.5B đã tải vào Ollama local. Sau đó chạy `bash infra/down.sh`.
 
 ## Điểm vào mã nguồn
 
@@ -94,7 +100,7 @@ bash infra/check.sh
 | [Gateway.Api](gateway-api/src/Gateway.Api) | HTTP, routing và worker nền |
 | [MockOrders](mock-downstream-api/Program.cs) | Sổ đơn, khóa hàng, receipt và kiểm chữ ký Gateway |
 | [agent-runtime](agent-runtime/src/agent_runtime) | Kiểm input, che PII mẫu, chat, gửi lệnh và polling |
-| [ops-console](ops-console/src) | Inbox, chi tiết phiếu, policy editor và giám sát |
+| [ops-console](ops-console/src) | Inbox, policy, quản lý danh tính, Playground, công cụ, Dashboard và giám sát |
 | [tests](tests/check.py) | Kiểm thử HTTP trên tiến trình thật và DB tạm |
 
 Gateway công bố trên `127.0.0.1:57443`, health tại `/health`. Mock chỉ nằm trong mạng Compose khi chạy demo. Các file `infra/.env` và `.local` chứa thông tin nhạy cảm và mốc đối chứng. Giữ chúng cùng volume qua các lần chạy. Đổi khóa trong khi giữ nguyên DB sẽ làm thông tin xác thực hoặc MAC cũ không hợp lệ.
@@ -103,4 +109,4 @@ Gateway công bố trên `127.0.0.1:57443`, health tại `/health`. Mock chỉ n
 
 Mặc định MockProvider phân tích câu lệnh theo mẫu, phản hồi có tool_calls. Giá giả lập theo Phase 0. Không gọi CLI của bên thứ ba và không cần tài khoản trả phí. Dùng `--tier reasoning` để chọn tier thứ hai.
 
-HttpProvider dành cho adapter HTTPS riêng của tổ chức. Khi cấu hình thủ công `LLM_ENDPOINT` và `LLM_SECRET` cho tiến trình Gateway, adapter phải nhận `messages, model, input_bound, output_limit` và Idempotency-Key, trả `message, input, output, requestId`. Provider phải bảo đảm hạn mức token, ánh xạ model và giá đã chốt trong code. Không trỏ trực tiếp đến API bất kỳ. Adapter này chưa được nghiệm thu với nhà cung cấp bên ngoài.
+Dùng backend `ollama` hoặc `compatible` theo [hướng dẫn cấu hình](docs/OPERATIONS.md). HttpProvider dành cho adapter HTTPS riêng của tổ chức. Khi cấu hình thủ công `LLM_ENDPOINT` và `LLM_SECRET` cho tiến trình Gateway, adapter phải nhận `messages, model, input_bound, output_limit` và Idempotency-Key, trả `message, input, output, requestId`. Provider phải bảo đảm hạn mức token, ánh xạ model và giá đã chốt trong code. Không trỏ trực tiếp đến API bất kỳ. Adapter này chưa được nghiệm thu với nhà cung cấp bên ngoài.

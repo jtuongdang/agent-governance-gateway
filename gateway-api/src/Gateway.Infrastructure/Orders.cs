@@ -45,6 +45,7 @@ public class Orders
             ["department"] = dept,
             ["key"] = job?.downstream_key.ToString() ?? "",
             ["ticket"] = ticket?.ticket_id.ToString() ?? "",
+            ["reviewer"] = ticket?.reviewer_id?.ToString() ?? "",
             ["approver"] = ticket?.approver_id?.ToString() ?? "",
             ["user"] = op?.requested_by_user_id.ToString() ?? "",
             ["version"] = op?.resource_version.ToString() ?? "",

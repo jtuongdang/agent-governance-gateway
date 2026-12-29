@@ -73,7 +73,9 @@ def req(path, h, body=None, want=200, method=None):
         method=method,
     )
     try:
-        response = urllib.request.urlopen(request, timeout=15)
+        response = urllib.request.urlopen(
+            request, timeout=75 if path == "/v1/play/chat" else 15
+        )
     except urllib.error.HTTPError as e:
         response = e
     with response:
@@ -156,11 +158,27 @@ def main():
     os.environ.update(
         DB_SUFFIX=suffix, LAB_DIR=str(root / ".local" / suffix), AGG_TEST="1"
     )
-    os.environ.pop("LLM_ENDPOINT", None)
+    os.environ["ENROLL_FILE"] = str(root / ".local" / suffix / "accounts.json")
+    subprocess.run(["python3", "infra/enroll.py"], check=True)
+    for option in [
+        "LLM_ENDPOINT",
+        "OIDC_AUTHORITY",
+        "SSO_ONLY",
+        "PUBLIC_ORIGIN",
+        "MODEL_CONFIG",
+        "STRICT_MODE",
+        "FAST_BACKEND",
+        "REASON_BACKEND",
+        "OLLAMA_URL",
+    ]:
+        os.environ.pop(option, None)
+    os.environ["TEST_PHASE"] = str(phase)
     sql("create database " + gov)
     try:
         sql("create database " + biz + " owner orders")
         subprocess.run(["bash", "infra/service.sh", "init"], check=True)
+        if phase >= 10:
+            subprocess.run([".local/mcp/bin/python", "tests/oidc_gate.py"], check=True)
         with contextlib.ExitStack() as stack:
             if phase >= 2:
                 stack.enter_context(serve("mock"))
@@ -174,10 +192,27 @@ def main():
                 ledger()
             if phase >= 5:
                 full()
+                if phase >= 7:
+                    playground()
+                    if os.environ.get("TEST_OLLAMA") == "1":
+                        os.environ.update(
+                            REASON_BACKEND="ollama", REASON_MODEL="qwen2.5:1.5b"
+                        )
                 recover(stack, api)
+                if phase >= 7 and os.environ.get("TEST_OLLAMA") == "1":
+                    real_model()
+            if phase >= 6:
+                directory()
+            if phase >= 8:
+                governance()
+            if phase >= 9:
+                overview()
+            if phase >= 10:
+                resilience()
             if phase >= 4:
                 tamper()
     finally:
+        pathlib.Path(os.environ["ENROLL_FILE"]).unlink(missing_ok=True)
         for name in (gov, biz):
             sql("drop database if exists " + name)
 
@@ -480,6 +515,333 @@ def full():
     } <= {e["event_type"] for e in events}
     print(
         "PASS real Python runtime → mock LLM → Chrome approval → mock business ledger → agent poll",
+        flush=True,
+    )
+
+
+def resilience():
+    import statistics
+
+    h = headers("Auditor", "")
+    req("/metrics", {}, want=401)
+    with urllib.request.urlopen(
+        urllib.request.Request(
+            "http://127.0.0.1:57443/metrics",
+            headers={"Authorization": "Bearer " + env["METRICS_KEY"]},
+        )
+    ) as response:
+        assert b"http_requests_received_total" in response.read()
+
+    def sample(i):
+        start = time.perf_counter()
+        req("/v1/overview?days=7" if i % 2 else "/v1/notifications", h)
+        return (time.perf_counter() - start) * 1000
+
+    start = time.perf_counter()
+    durations = many(150, sample)
+    print(
+        f"PASS 10: authenticated reads 150/150, concurrency 15, {150 / (time.perf_counter() - start):.1f} req/s, p50 {statistics.median(durations):.1f} ms p95 {sorted(durations)[142]:.1f} ms"
+    )
+    # Verify pg_dump / pg_restore on new databases before the tamper test.
+    docker = ["docker", "compose", "-f", "infra/compose.yaml", "exec", "-T", "postgres"]
+    for source, query in [
+        (gov, "select seq,hash from ledger_heads"),
+        (biz, "select count(*),sum(refunded_amount) from orders"),
+    ]:
+        target = "restore_" + uuid.uuid4().hex[:10]
+        contents = subprocess.check_output(
+            docker + ["pg_dump", "-Fc", "-U", "postgres", source]
+        )
+        sql("create database " + target)
+        try:
+            subprocess.run(
+                docker
+                + ["pg_restore", "--exit-on-error", "-U", "postgres", "-d", target],
+                input=contents,
+                check=True,
+            )
+            assert sql(query, target) == sql(query, source)
+            if source == gov:
+                assert sql("select count(*) from audit_logs", target) == sql(
+                    "select seq from ledger_heads", target
+                )
+        finally:
+            sql("drop database " + target)
+    print(
+        "PASS 10: isolated restore, governance ledger head, row count and business balances"
+    )
+
+
+def overview():
+    auditor = headers("Auditor", "")
+    for path in ["/v1/overview", "/v1/notifications"]:
+        req(path, headers("Support", ""), want=403)
+    req("/v1/overview?days=0", auditor, want=400)
+    data = req("/v1/overview?days=30", auditor)
+    assert sum(x["calls"] for x in data["costs"]) == int(
+        sql("select count(*) from llm_usage_logs", gov)
+    )
+    assert sum(x["spent"] for x in data["costs"]) == int(
+        sql("select coalesce(sum(actual_micros),0) from llm_usage_logs", gov)
+    )
+    assert sum(x["denied"] for x in data["daily"]) == int(
+        sql("select count(*) from operations where decision='DENY'", gov)
+    )
+    notes = req("/v1/notifications", auditor)
+    assert 0 < notes["unread"] <= 50
+    req("/v1/notifications", auditor, {"through": notes["items"][0]["seq"]}, 204)
+    assert req("/v1/notifications", auditor)["unread"] == 0
+    print("PASS 9: overview vs PostgreSQL, access control, notification read state")
+
+
+def governance():
+    h = trace(headers())
+    first = headers("FinanceApprover", "")
+    second = headers("FinanceLead", "")
+    op = tool(h, "refund", refund(1009, 7, 1100000), 202)
+    path = "/v1/approvals/" + op["ticket_id"]
+    detail = req(path, first)
+    assert detail["levels"] == 2 and detail["stage"] == 1
+    body = {
+        "expected_payload_hash": detail["payload_hash"],
+        "reason": "Verified source",
+    }
+
+    def approve(hdr, version, want):
+        return req(
+            path + "/approve",
+            dict(hdr, **{"If-Match": '"' + str(version) + '"'}),
+            body,
+            want,
+        )
+
+    approve(second, 1, 403)
+    assert approve(first, 1, 202)["stage"] == 2
+    assert (
+        sql(
+            "select count(*) from execution_results where ticket_id='"
+            + op["ticket_id"]
+            + "'",
+            gov,
+        )
+        == "0"
+    )
+    approve(first, 2, 403)
+    approve(second, 1, 412)
+    assert not req(path, first)["allowed_actions"]
+    assert req(path, second)["stage"] == 2
+    results = many(10, lambda _: approve(second, 2, None))
+    assert results.count(202) == 1, results
+    assert done(h, op)["result"]["remaining"] == 900000
+    assert (
+        sql(
+            "select count(*) from refunds join cases using(case_id) where order_id='ORD-1009'",
+            biz,
+        )
+        == "1"
+    )
+    pol = headers("PolicyAdmin", "")
+    draft = {
+        "policy_id": "preview",
+        "name": "trial",
+        "tool_name": "orders.refund",
+        "priority": 800,
+        "enabled": True,
+        "decision": "DENY",
+        "risk_tier": "FORBIDDEN",
+        "change_reason": "preview",
+        "predicate": {"field": "args.amount", "op": "gt", "value": 500000},
+    }
+    sample = {
+        "policy": draft,
+        "user_role": "Manager",
+        "agent_id": "billing-agent",
+        "branch": "HCM",
+        "args": refund(1009, 7, 1100000),
+        "order": {
+            "status": "PAID",
+            "branch": "HCM",
+            "department": "Sales",
+            "paid_amount": 2000000,
+            "refunded_amount": 0,
+        },
+    }
+    assert req("/v1/simulation", pol, sample)["decision"] == "DENY"
+    draft["enabled"] = False
+    assert req("/v1/simulation", pol, sample)["levels"] == 2
+    assert sql("select count(*) from policies where policy_id='preview'", gov) == "0"
+    admin = headers("SecurityAdmin", "")
+    for id in ["tripwire", "stopped"]:
+        agent = {
+            "id": id,
+            "active": True,
+            "can_chat": False,
+            "tools": ["orders.read"],
+            "daily_cents": 100,
+            "trace_cents": 20,
+            "loop_limit": 5,
+        }
+        key = req("/v1/directory/agents", admin, agent, 201)["credentials"]["key"]
+        a = headers("Manager", id)
+        a["X-Agent-Key"] = key
+        if id == "tripwire":
+            for i in range(5):
+                tool(trace(a), "note", {"order_id": "ORD-1001", "text": "denied"}, 403)
+        else:
+            req(
+                "/v1/directory/stop/stopped",
+                dict(admin, **{"If-Match": '"1"'}),
+                {"reason": "incident"},
+            )
+        req("/v1/traces", a, {}, 401)
+    assert {"AGENT_SUSPENDED", "AGENT_STOPPED"} <= {
+        a["event_type"] for a in req("/v1/directory/alerts", admin)["items"]
+    }
+    print(
+        "PASS 8: independent dual review, stale ETag, concurrent finalization, one payment, dry-run, auto and manual stop"
+    )
+
+
+def playground():
+    mgr = headers("Manager", "")
+    req("/v1/play/models", headers("Auditor", ""), want=403)
+    r = req("/v1/play/chat", mgr, {"tier": "cheap_fast", "content": "Read ORD-1001"})
+    path = "/v1/play/confirm/" + r["trace_id"] + "/" + r["usage_id"]
+    req(path, mgr, {"amount": 123}, 400)
+    req(path, headers("Support", ""), {}, 404)
+    op = req(path, mgr, {}, [200, 202])
+    assert req(path, mgr, {}, [200, 202])["operation_id"] == op["operation_id"]
+    a = headers("PolicyAdmin", "")
+    reg = "/v1/registry"
+    item = next(x for x in req(reg, a)["items"] if x["tool_name"] == "orders.note")
+    pp = reg + "/orders.note"
+    match = dict(a, **{"If-Match": '"' + str(item["version"]) + '"'})
+    body = {"enabled": False, "reason": "maintenance"}
+    req(pp, mgr, body, 403, "PUT")
+    off = req(pp, match, body, 200, "PUT")
+    req(pp, match, body, 412, "PUT")
+    tool(trace(headers()), "note", {"order_id": "ORD-1001", "text": "disabled"}, 403)
+    req(
+        pp,
+        dict(a, **{"If-Match": '"' + str(off["version"]) + '"'}),
+        dict(body, enabled=True),
+        200,
+        "PUT",
+    )
+    print(
+        "PASS 7: immutable proposals, ownership, replay, registry permissions, stale version, disabled tool"
+    )
+    subprocess.run(
+        [".local/mcp/bin/python", "tests/mcp_gate.py"],
+        check=True,
+        env=dict(
+            os.environ,
+            AGENT_KEY=env["AGENT_KEY"],
+            USER_JWT=issue("Manager", "billing-agent"),
+            PYTHONPATH=str(root / "agent-runtime/src"),
+        ),
+    )
+
+
+def real_model():
+    h = headers("Manager", "")
+    r = req("/v1/play/chat", h, {"content": "Read order ORD-1001", "tier": "reasoning"})
+    assert r["status"] == "SETTLED" and r["model"] == "qwen2.5:1.5b", r
+    assert r["message"]["tool_calls"] == [
+        {"tool_name": "orders.read", "args": {"order_id": "ORD-1001"}}
+    ], r
+    data = req(
+        "/v1/play/confirm/" + r["trace_id"] + "/" + r["usage_id"], h, {}, [200, 202]
+    )
+    assert data["status"] in ("EXECUTED", "EXECUTING")
+    print("PASS live Ollama -> proposal -> gateway", r["model"], r["usage"])
+
+
+def directory():
+    import base64
+    import hmac
+    import struct
+
+    def login(user):
+        counter = struct.pack(">Q", int(time.time() // 30))
+        mac = hmac.digest(base64.b32decode(user["seed"]), counter, "sha1")
+        n = mac[-1] & 15
+        code = (int.from_bytes(mac[n : n + 4], "big") & 0x7FFFFFFF) % 1000000
+        body = {
+            "login": user["login"],
+            "password": user["password"],
+            "otp": f"{code:06}",
+        }
+        header = {"X-Sentinel": "console", "Content-Type": "application/json"}
+        path = "/v1/auth/login"
+        req(path, header, dict(body, password="wrong"), 401)
+        request = urllib.request.Request(
+            "http://127.0.0.1:57443" + path, json.dumps(body).encode(), header
+        )
+        with urllib.request.urlopen(request, timeout=8) as r:
+            assert r.code == 204 and "httponly" in r.headers["Set-Cookie"].lower()
+            header["Cookie"] = r.headers["Set-Cookie"].split(";")[0]
+        req(path, header, body, 401)
+        return header
+
+    admin = next(
+        x
+        for x in json.loads(pathlib.Path(os.environ["ENROLL_FILE"]).read_text())
+        if x["login"] == "securityadmin"
+    )
+    a = login(admin)
+    path = "/v1/directory"
+    req(path, headers("Auditor", ""), want=403)
+    req(path, {"Cookie": a["Cookie"]}, want=403)
+    assert "key_hash" not in str(req(path, a))
+    u = {"id": "observer", "role": "Auditor", "branch": "HN", "active": True}
+    info = req(path + "/users", a, u, 201)
+    viewer = login(dict(login=u["id"], **info["credentials"]))
+    assert req("/v1/auth/session", viewer)["session"]["branch"] == "HN"
+    req(path, viewer, want=403)
+    match = dict(a, **{"If-Match": '"1"'})
+    req(path + "/users/securityadmin", match, u, 403, "PUT")
+    req(path + "/users/observer", match, dict(u, active=False), 200, "PUT")
+    req(path + "/users/observer", match, u, 412, "PUT")
+    assert req("/v1/auth/session", viewer)["session"] is None
+    agent = {
+        "id": "new-agent",
+        "active": True,
+        "can_chat": False,
+        "tools": ["orders.read"],
+        "daily_cents": 100,
+        "trace_cents": 10,
+        "loop_limit": 4,
+    }
+    req(path + "/agents", a, dict(agent, tools=["missing"]), 400)
+    old = req(path + "/agents", a, agent, 201)["credentials"]["key"]
+    h = headers("Manager", "new-agent")
+    h["X-Agent-Key"] = old
+    trace(h)
+    new = req(path + "/agents/new-agent", match, dict(agent, rotate=True), 200, "PUT")[
+        "credentials"
+    ]["key"]
+    req("/v1/traces", h, {}, 401)
+    h["X-Agent-Key"] = new
+    trace(h)
+    req(
+        path + "/agents/new-agent",
+        dict(a, **{"If-Match": '"2"'}),
+        dict(agent, rotate=False, active=False),
+        200,
+        "PUT",
+    )
+    req("/v1/traces", h, {}, 401)
+    req("/v1/auth/logout", a, {}, 204)
+    req(path, a, want=401)
+    assert (
+        sql(
+            "select count(*) from audit_logs where event_data like '%" + old + "%'", gov
+        )
+        == "0"
+    )
+    print(
+        "PASS 6: password + TOTP replay, CSRF header, session invalidation, role, ETag, rotation, suspension, redaction",
         flush=True,
     )
 

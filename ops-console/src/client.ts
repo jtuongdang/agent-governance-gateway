@@ -22,7 +22,9 @@ export async function api(
   version?: number,
 ): Promise<Row> {
   const headers: Record<string, string> = {
-    Authorization: "Bearer " + auth.token,
+    ...(auth.token
+      ? { Authorization: "Bearer " + auth.token }
+      : { "X-Sentinel": "console" }),
   };
   if (data) headers["Content-Type"] = "application/json";
   if (version) headers["If-Match"] = '"' + version + '"';

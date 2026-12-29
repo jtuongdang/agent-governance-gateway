@@ -5,6 +5,7 @@ test("Operator review, policy and trace screens", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   async function login(role: string) {
     await page.goto("/");
+    await page.getByRole("button", { name: "Dùng token thử nghiệm" }).click();
     const jwt = execFileSync("python3", ["../infra/issue.py", role], {
       encoding: "utf8",
     }).trim();
@@ -22,6 +23,10 @@ test("Operator review, policy and trace screens", async ({ page }) => {
     if (r.url().endsWith("/approve")) sends++;
   });
   await page.screenshot({ path: "../.local/inbox.png" });
+  await page.getByRole("tab", { name: "Trang chủ" }).click();
+  await page.keyboard.press("a");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Phê duyệt" }).click();
   await page.keyboard.press("a");
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(sends).toBe(0);

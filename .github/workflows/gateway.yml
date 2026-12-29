@@ -1,0 +1,62 @@
+name: Gateway verification and deployment
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy tested revision to the configured Sentinel staging runner
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and test against isolated databases
+        run: bash infra/check.sh
+      - name: Build HTTPS deployment and verify telemetry
+        run: |
+          bash infra/https.sh
+          python3 tests/https_gate.py
+      - name: Stop preview
+        if: always()
+        run: if test -f infra/.env; then bash infra/https.sh down; fi
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, sentinel-staging]
+    environment: staging
+    concurrency: sentinel-staging
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy with persistent host configuration
+        run: |
+          set -eu
+          test -f /opt/sentinel/infra/.env
+          test -f /opt/sentinel/.local/service.pem
+          git archive HEAD | tar -xf - -C /opt/sentinel
+          cd /opt/sentinel
+          bash infra/https.sh
+          echo "$GITHUB_SHA" > .local/deployed-revision

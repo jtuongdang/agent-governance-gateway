@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 namespace Gateway.Infrastructure;
+
 public sealed partial class Store
 {
     public DbSet<Tool> Tools => Set<Tool>();
@@ -70,6 +71,62 @@ public sealed partial class Store
         if (c.Version != version) throw new Fault(412, "STALE_VERSION");
     }
     static JsonElement Parse(string json) => JsonSerializer.Deserialize<JsonElement>(json);
+    static Policy ParseRule(Policy row, JsonElement j)
+    {
+        j.Fields("policy_id", "tool_name", "priority", "enabled", "predicate", "name", "decision", "risk_tier", "change_reason");
+        if (!Regex.IsMatch(row.policy_id, "^[a-z][a-z0-9-]{0,63}$") || j.Str("policy_id") != row.policy_id || j.Str("tool_name") != row.tool_name) throw new Fault(400, "INVALID_ID");
+        row.name = j.Str("name", 120);
+        row.decision = j.Str("decision"); row.risk_tier = j.Str("risk_tier");
+        if (row.risk_tier != (row.decision switch
+        {
+            "ALLOW" => row.tool_name == "orders.read" ? "READ_ONLY" : "LOW_MUTATION",
+            "DENY" => "FORBIDDEN",
+            "REQUIRE_APPROVAL" => "HIGH_RISK",
+            _ => throw new Fault(400, "INVALID_DECISION")
+        }))
+            throw new Fault(400, "INVALID_TIER");
+        if (j.GetProperty("priority").ValueKind != JsonValueKind.Number || !j.GetProperty("priority").TryGetInt32(out int priority) || priority is < 0 or > 100000) throw new Fault(400, "INVALID_PRIORITY");
+        row.priority = priority;
+        row.enabled = j.GetProperty("enabled").ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw new Fault(400, "INVALID_ENABLED") };
+        var pred = j.GetProperty("predicate");
+        Risk.Match(pred, row.tool_name);
+        row.predicate = Canon.Write(pred);
+        return row;
+    }
+    public async Task<Reply> Simulate(Call c)
+    {
+        c.Who.Need("policies.read");
+        var j = c.Body;
+        j.Fields("policy", "user_role", "branch", "agent_id", "order", "args");
+        var draft = j.GetProperty("policy");
+        var tool = draft.Str("tool_name");
+        var args = j.GetProperty("args");
+        Risk.Validate(tool, args);
+        var order = j.GetProperty("order");
+        order.Fields("branch", "department", "paid_amount", "refunded_amount", "status");
+        if (order.GetProperty("refunded_amount").ValueKind != JsonValueKind.Number || !order.GetProperty("refunded_amount").TryGetInt64(out long refunded) || refunded < 0 || refunded > order.Num("paid_amount"))
+            throw new Fault(400, "INVALID_BALANCE");
+        var role = j.Str("user_role");
+        var p = JsonSerializer.Deserialize<Person[]>(File.ReadAllText(Env("USERS_FILE")))!.SingleOrDefault(x => x.role == role) ?? throw new Fault(400, "INVALID_ROLE");
+        p.branch = j.Str("branch");
+        var aid = j.Str("agent_id");
+        var agent = await Agents.AsNoTracking().SingleOrDefaultAsync(x => x.agent_id == aid && x.active) ?? throw new Fault(400, "INVALID_AGENT");
+        if (!p.permissions.Contains(tool) || !agent.tools.Contains(tool) || !await Tools.AnyAsync(x => x.tool_name == tool && x.enabled))
+            return new(200, new { decision = "DENY", reason = "SCOPE_DENIED" });
+        var rule = ParseRule(new Policy { policy_id = draft.Str("policy_id"), tool_name = tool }, draft);
+        var policies = await Policies.AsNoTracking().Where(x => x.tool_name == tool && !x.deleted && x.policy_id != rule.policy_id).ToListAsync();
+        if (rule.enabled && policies.Any(x => x.enabled && x.priority == rule.priority)) throw new Fault(409, "DUPLICATE_PRIORITY");
+        policies.Add(rule);
+        var d = Risk.Evaluate(new Actor(p, agent, DateTime.UtcNow.AddMinutes(1), false), tool, args, order, policies);
+        return new(200, new
+        {
+            decision = d.Code,
+            reason = d.Reason,
+            policy = d.Rule?.policy_id,
+            risk = d.Risk,
+            levels = d.Code != "REQUIRE_APPROVAL" ? 0 : tool == "orders.refund" && refunded + args.Num("amount") > 1000000 ? 2 : 1
+        });
+    }
     public async Task<Reply> PolicyRequest(Call c, string method, string? id, string? filter)
     {
         c.Who.Need(method == "GET" ? "policies.read" : "policies.write");
@@ -99,24 +156,7 @@ public sealed partial class Store
         }
         else
         {
-            j.Fields("policy_id", "tool_name", "priority", "enabled", "predicate", "name", "decision", "risk_tier", "change_reason");
-            if (!Regex.IsMatch(row.policy_id, "^[a-z][a-z0-9-]{0,63}$") || j.Str("policy_id") != row.policy_id || j.Str("tool_name") != row.tool_name) throw new Fault(400, "INVALID_ID");
-            row.name = j.Str("name", 120);
-            row.decision = j.Str("decision"); row.risk_tier = j.Str("risk_tier");
-            if (row.risk_tier != (row.decision switch
-            {
-                "ALLOW" => row.tool_name == "orders.read" ? "READ_ONLY" : "LOW_MUTATION",
-                "DENY" => "FORBIDDEN",
-                "REQUIRE_APPROVAL" => "HIGH_RISK",
-                _ => throw new Fault(400, "INVALID_DECISION")
-            }))
-                throw new Fault(400, "INVALID_TIER");
-            if (j.GetProperty("priority").ValueKind != JsonValueKind.Number || !j.GetProperty("priority").TryGetInt32(out int priority) || priority is < 0 or > 100000) throw new Fault(400, "INVALID_PRIORITY");
-            row.priority = priority;
-            row.enabled = j.GetProperty("enabled").ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw new Fault(400, "INVALID_ENABLED") };
-            var pred = j.GetProperty("predicate");
-            Risk.Match(pred, row.tool_name);
-            row.predicate = Canon.Write(pred);
+            ParseRule(row, j);
         }
         row.updated_by = c.Who.User.user_id; row.updated_at = await Now();
         if (method == "POST") Policies.Add(row);

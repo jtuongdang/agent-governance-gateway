@@ -36,7 +36,7 @@ services:
       - ../.local/service.pub:/config/service.pub:ro
   init:
     profiles: [app]
-    image: agg-lab-gateway
+    image: ${COMPOSE_PROJECT_NAME:-agg-lab}-gateway
     build: {context: .., dockerfile: gateway-api/Dockerfile}
     depends_on:
       postgres: {condition: service_healthy}
@@ -44,15 +44,17 @@ services:
     environment:
       DB: "Host=postgres;Database=governance;Username=postgres;Password=${PG_SECRET}"
       INIT_DB: "yes"
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      ENROLL_FILE: /config/enrollment.json
       USERS_FILE: /config/users.json
       REDIS: "redis:6379,password=${REDIS_SECRET}"
       PEPPER: ${PEPPER}
       AGENT_KEY: ${AGENT_KEY}
       READ_KEY: ${READ_KEY}
-    volumes: [./users.json:/config/users.json:ro]
+    volumes: [./users.json:/config/users.json:ro, ../.local/enrollment.json:/config/enrollment.json:ro]
   gateway-api:
     profiles: [app]
-    image: agg-lab-gateway
+    image: ${COMPOSE_PROJECT_NAME:-agg-lab}-gateway
     pull_policy: never
     depends_on:
       init: {condition: service_completed_successfully}
@@ -66,13 +68,37 @@ services:
       SERVICE_PRIVATE: /config/service.pem
       ISSUER_PUBLIC: /config/issuer.pub
       LAB_DIR: /state
+      USERS_FILE: /config/users.json
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      SSO_ONLY: ${SSO_ONLY:-no}
+      ACCESS_ISSUER: ${ACCESS_ISSUER:-}
+      ACCESS_KID: ${ACCESS_KID:-}
+      METRICS_KEY: ${METRICS_KEY:?}
+      OIDC_AUTHORITY: ${OIDC_AUTHORITY:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       MAC_SECRET: ${MAC_SECRET}
       PEPPER: ${PEPPER}
+      FAST_BACKEND: ${FAST_BACKEND:-}
+      FAST_MODEL: ${FAST_MODEL:-}
+      REASON_BACKEND: ${REASON_BACKEND:-}
+      REASON_MODEL: ${REASON_MODEL:-}
+      FAST_INPUT_RATE: ${FAST_INPUT_RATE:-}
+      FAST_OUTPUT_RATE: ${FAST_OUTPUT_RATE:-}
+      REASON_INPUT_RATE: ${REASON_INPUT_RATE:-}
+      REASON_OUTPUT_RATE: ${REASON_OUTPUT_RATE:-}
+      LLM_ENDPOINT: ${LLM_ENDPOINT:-}
+      LLM_SECRET: ${LLM_SECRET:-}
+      CHAT_URL: ${CHAT_URL:-}
+      CHAT_SECRET: ${CHAT_SECRET:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/api/chat}
       Logging__LogLevel__Default: Warning
     volumes:
+      - ./users.json:/config/users.json:ro
       - ../.local/service.pem:/config/service.pem:ro
       - ../.local/issuer.pub:/config/issuer.pub:ro
-      - ../.local/witness:/state
+      - ${WITNESS_DIR:-../.local/witness}:/state
   ops-console:
     profiles: [app]
     build: ../ops-console

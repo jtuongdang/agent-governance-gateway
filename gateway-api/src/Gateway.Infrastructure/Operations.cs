@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using StackExchange.Redis;
 namespace Gateway.Infrastructure;
+
 public sealed partial class Store
 {
     public async Task<Run> Owned(Call c, bool fresh)
@@ -172,8 +173,21 @@ public sealed partial class Engine(Store db, Orders orders) : IOperations
             op.envelope_mac = Seal(op, ticket);
             db.Ops.Add(op);
             if (d.Code == "ALLOW") db.Jobs.Add(Schedule(op, null, now));
+            bool suspend = false;
+            if (d.Code == "DENY")
+            {
+                var window = now.AddMinutes(-5);
+                var count = await db.Ops.CountAsync(x => x.agent_id == a.agent_id && x.agent_version == a.version &&
+                    x.decision == "DENY" && x.created_at >= window);
+                if (count >= 4)
+                {
+                    var current = await db.Agents.SingleAsync(x => x.agent_id == a.agent_id);
+                    if (current.active && current.version == a.version) { current.active = false; suspend = true; }
+                }
+            }
             await db.Audit(c.Trace, "TOOL_RECEIVED", new { op.operation_id, op.payload_hash, u.user_id }, c.Who);
             await db.Audit(c.Trace, "POLICY_EVALUATED", new { op.operation_id, op.tool_name, op.decision, op.policy_id, op.policy_version, op.risk_tier, op.reason_code }, c.Who);
+            if (suspend) await db.Audit(c.Trace, "AGENT_SUSPENDED", new { a.agent_id, reason = "FIVE_DENIALS_IN_5M", op.operation_id });
             if (ticket != null) await db.Audit(c.Trace, "TICKET_CREATED", new { ticket.ticket_id, op.operation_id, op.payload_hash }, c.Who);
             await tx.CommitAsync();
             db.ChangeTracker.Clear();

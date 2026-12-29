@@ -1,0 +1,520 @@
+openapi: 3.0.3
+info:
+  title: Sentinel Console · Phase 6–10
+  version: 2.0.0
+  description: Use cookie and X-Sentinel together. Lab tokens are disabled by SSO_ONLY=yes.
+servers:
+- url: https://localhost:8443
+security:
+- Session: []
+  Console: []
+- LabOps: []
+paths:
+  /v1/auth/session:
+    get:
+      operationId: currentSession
+      summary: Session and sign-in options
+      security:
+      - Console: []
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/auth/sso:
+    get:
+      operationId: singleSignOn
+      summary: Start OIDC code flow with PKCE
+      security: []
+      responses:
+        '302':
+          description: Redirect to configured provider
+        default:
+          description: Gateway error with status and code
+  /v1/auth/login:
+    post:
+      operationId: login
+      summary: Password and one-time code
+      security:
+      - Console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - login
+              - password
+              - otp
+              properties:
+                login:
+                  type: string
+                password:
+                  type: string
+                otp:
+                  type: string
+      responses:
+        '204':
+          description: No content
+        default:
+          description: Gateway error with status and code
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke session
+      security:
+      - Console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '204':
+          description: No content
+        default:
+          description: Gateway error with status and code
+  /v1/directory:
+    get:
+      operationId: directory
+      summary: List accounts, agents and role templates
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/directory/users:
+    post:
+      operationId: createUser
+      summary: Provision users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - role
+              - branch
+              - active
+              properties:
+                id:
+                  type: string
+                role:
+                  type: string
+                branch:
+                  type: string
+                active:
+                  type: boolean
+                subject:
+                  type: string
+      responses:
+        '201':
+          description: Created. Store returned credentials securely.
+        default:
+          description: Gateway error with status and code
+  /v1/directory/users/{id}:
+    put:
+      operationId: updateUser
+      summary: Manage users
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        example: '"1"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - role
+              - branch
+              - active
+              properties:
+                role:
+                  type: string
+                branch:
+                  type: string
+                active:
+                  type: boolean
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/directory/agents:
+    post:
+      operationId: createAgent
+      summary: Provision agents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - id
+              - active
+              - can_chat
+              - tools
+              - daily_cents
+              - trace_cents
+              - loop_limit
+              properties:
+                id:
+                  type: string
+                active:
+                  type: boolean
+                can_chat:
+                  type: boolean
+                tools:
+                  type: array
+                  items:
+                    type: string
+                daily_cents:
+                  type: integer
+                  minimum: 1
+                trace_cents:
+                  type: integer
+                  minimum: 1
+                loop_limit:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          description: Created. Store returned credentials securely.
+        default:
+          description: Gateway error with status and code
+  /v1/directory/agents/{id}:
+    put:
+      operationId: updateAgent
+      summary: Manage agents
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        example: '"1"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - active
+              - can_chat
+              - tools
+              - daily_cents
+              - trace_cents
+              - loop_limit
+              - rotate
+              properties:
+                active:
+                  type: boolean
+                can_chat:
+                  type: boolean
+                tools:
+                  type: array
+                  items:
+                    type: string
+                daily_cents:
+                  type: integer
+                  minimum: 1
+                trace_cents:
+                  type: integer
+                  minimum: 1
+                loop_limit:
+                  type: integer
+                  minimum: 1
+                rotate:
+                  type: boolean
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/directory/alerts:
+    get:
+      operationId: agentAlerts
+      summary: Recent security events
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/directory/stop/{agent}:
+    post:
+      operationId: stopAgent
+      summary: Suspend an agent
+      parameters:
+      - name: agent
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        example: '"1"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/play/models:
+    get:
+      operationId: models
+      summary: Fast and reasoning routes
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/play/chat:
+    post:
+      operationId: propose
+      summary: Generate a proposal for the interactive operator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - tier
+              - content
+              properties:
+                tier:
+                  type: string
+                content:
+                  type: string
+      responses:
+        '200':
+          description: Success
+        '202':
+          description: Pending. Do not repeat the operation.
+        default:
+          description: Gateway error with status and code
+  /v1/play/confirm/{trace}/{usage}:
+    post:
+      operationId: confirm
+      summary: Confirm the stored tool proposal
+      parameters:
+      - name: trace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: usage
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Success
+        '202':
+          description: Pending. Do not repeat the operation.
+        default:
+          description: Gateway error with status and code
+  /v1/play/result/{trace}/{operation}:
+    get:
+      operationId: result
+      summary: Poll a confirmed operation
+      parameters:
+      - name: trace
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: operation
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/registry:
+    get:
+      operationId: registry
+      summary: List integrated tools
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/registry/{name}:
+    put:
+      operationId: updateTool
+      summary: Enable or disable a tool
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+        example: '"1"'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - enabled
+              - reason
+              properties:
+                enabled:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/simulation:
+    post:
+      operationId: simulate
+      summary: Evaluate a policy draft using sample data
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - policy
+              - user_role
+              - branch
+              - agent_id
+              - order
+              - args
+              properties:
+                policy:
+                  type: object
+                user_role:
+                  type: string
+                branch:
+                  type: string
+                agent_id:
+                  type: string
+                order:
+                  type: object
+                args:
+                  type: object
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/overview:
+    get:
+      operationId: dashboard
+      summary: Aggregate decisions and spend in UTC
+      parameters:
+      - name: days
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 1
+          - 7
+          - 30
+          default: 7
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+  /v1/notifications:
+    get:
+      operationId: notifications
+      summary: Read the latest 50 alerts
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Gateway error with status and code
+    post:
+      operationId: markSeen
+      summary: Mark alerts through an event sequence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - through
+              properties:
+                through:
+                  type: integer
+                  minimum: 1
+      responses:
+        '204':
+          description: No content
+        default:
+          description: Gateway error with status and code
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: agg.session
+    Console:
+      type: apiKey
+      in: header
+      name: X-Sentinel
+      description: console
+    LabOps:
+      type: http
+      scheme: bearer

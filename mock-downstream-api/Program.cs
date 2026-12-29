@@ -23,13 +23,14 @@ CREATE TABLE IF NOT EXISTS notes(note_id uuid primary key, order_id text referen
 INSERT INTO orders VALUES ('ORD-1001','HCM',1200000,0,7),('ORD-1002','HCM',1200000,250000,7),
 ('ORD-1003','HN',2000000,0,7),('ORD-1004','HCM',800000,700000,7),
 ('ORD-1005','HCM',1000000,0,7),('ORD-1006','HCM',500000,500000,7),
-('ORD-1007','HCM',2000000,0,7),('ORD-1008','HCM',2000000,0,7) ON CONFLICT DO NOTHING;
+('ORD-1007','HCM',2000000,0,7),('ORD-1008','HCM',2000000,0,7),('ORD-1009','HCM',2000000,0,7) ON CONFLICT DO NOTHING;
 INSERT INTO cases VALUES ('cd710278-72e8-4241-a502-4ef5a261b801','ORD-1001',600000,'RETURN'),
 ('cd710278-72e8-4241-a502-4ef5a261b802','ORD-1002',300000,'RETURN'),
 ('cd710278-72e8-4241-a502-4ef5a261b803','ORD-1005',300000,'RETURN'),
 ('cd710278-72e8-4241-a502-4ef5a261b804','ORD-1005',300000,'RETURN'),
 ('cd710278-72e8-4241-a502-4ef5a261b805','ORD-1007',500000,'RETURN'),
-('cd710278-72e8-4241-a502-4ef5a261b806','ORD-1008',500001,'RETURN') ON CONFLICT DO NOTHING;
+('cd710278-72e8-4241-a502-4ef5a261b806','ORD-1008',500001,'RETURN'),
+('cd710278-72e8-4241-a502-4ef5a261b807','ORD-1009',1100000,'RETURN') ON CONFLICT DO NOTHING;
 """)) await cmd.ExecuteNonQueryAsync();
 
 app.MapGet("/health", () => Results.Ok());
@@ -112,6 +113,7 @@ app.MapMethods("/internal/orders/{id}/{action?}", ["POST", "GET"], async Task<IR
         amount = args.GetProperty("amount").GetInt64();
         caseId = args.GetProperty("case_id").GetGuid();
         if (amount <= 0 || amount > paid - refunded || args.GetProperty("currency").GetString() != "VND") return Results.Conflict();
+        if (refunded + amount > 1000000 && (string.IsNullOrEmpty(Claim("reviewer")) || Claim("reviewer") == Claim("approver") || Claim("reviewer") == Claim("user"))) return Results.StatusCode(403);
         if (refunded + amount > 500000 && (ticket != op || string.IsNullOrEmpty(Claim("approver")) || Claim("approver") == Claim("user"))) return Results.StatusCode(403);
         if (await Q("select 1 from cases where case_id=$1 and order_id=$2 and amount=$3 and reason_code=$4", caseId, id, amount, args.GetProperty("reason_code").GetString()!).ExecuteScalarAsync() == null) return Results.Conflict(new { code = "INVALID_CASE" });
         if (await Q("select 1 from refunds where case_id=$1", caseId).ExecuteScalarAsync() != null) return Results.Conflict(new { code = "CASE_ALREADY_REFUNDED" });

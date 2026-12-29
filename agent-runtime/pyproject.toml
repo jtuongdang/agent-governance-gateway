@@ -7,5 +7,9 @@ name = "agg-agent"
 version = "0.1.0"
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+mcp = ["mcp>=1.12,<2"]
+
 [project.scripts]
+agg-mcp = "agent_runtime.mcp_server:main"
 agg-agent = "agent_runtime.cli:main"
