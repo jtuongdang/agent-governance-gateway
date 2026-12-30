@@ -127,7 +127,7 @@ bash infra/check.sh
 
 This builds everything and runs the unit, HTTP, browser and MCP tests against temporary databases. It needs Docker, .NET SDK 10, Node.js 22.12+ or 24, Chrome and free ports 5178, 55432, 56379, 57443 and 57444. Stop the HTTP demo first.
 
-The last recorded local run passed 13 of 13 unit tests and 7 of 7 browser scenarios. The hosted CI workflow is currently failing. [Verification](VERIFICATION.md) lists what has and has not been tested.
+The last recorded local run passed 23 of 23 unit tests and 13 of 13 browser scenarios. The hosted CI workflow [passed on `2efbc54`](https://github.com/jtuongdang/agent-governance-gateway/actions/runs/52791350508). [Verification](VERIFICATION.md) lists what has and has not been tested.
 
 ---
 

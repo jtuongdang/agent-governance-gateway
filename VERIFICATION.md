@@ -4,7 +4,7 @@ Tài liệu ghi lại các kết quả chạy trên máy phát triển và phạ
 
 ## Môi trường và cách chạy
 
-Lần hồi quy gần nhất được ghi nhận trên macOS ARM64, Docker Desktop, PostgreSQL 16, Redis 7, SDK .NET 10.0.302, Node.js 24, Python 3.14 và Chrome.
+Lần hồi quy gần nhất được ghi nhận trên macOS ARM64, Docker Desktop, PostgreSQL 16, Redis 7, SDK .NET 10.0.404, Node.js 24, Python 3.14 và Chrome.
 
 ```sh
 bash infra/check.sh
@@ -23,8 +23,8 @@ TEST_OLLAMA=1 bash infra/check.sh
 | Hạng mục | Kết quả ghi nhận |
 | --- | --- |
 | Biên dịch | .NET và React biên dịch thành công. Bản dựng .NET không có cảnh báo hoặc lỗi |
-| Unit test | 13/13 bài qua, gồm điều kiện chính sách, ranh giới số tiền, chuẩn hóa JSON và tính chi phí |
-| Chrome | 7/7 kịch bản qua, gồm đăng nhập, danh tính, Playground, mô phỏng chính sách, báo cáo và thao tác tab |
+| Unit test | 23/23 bài qua, gồm điều kiện chính sách, ranh giới số tiền, chuẩn hóa JSON, tính chi phí, nạp khóa ký và quyền vào thư mục đối chứng |
+| Chrome | 13/13 kịch bản qua, gồm phê duyệt, đăng nhập, danh tính, Playground, mô phỏng chính sách, báo cáo và thao tác tab |
 | MCP | Khởi tạo kết nối, liệt kê công cụ, đọc đơn, xem trạng thái và từ chối tham số sai |
 | Hợp đồng API | Ba tệp OpenAPI đã được kiểm tra bằng openapi-spec-validator |
 | Phụ thuộc | npm audit không báo lỗ hổng trong lần hồi quy. Kết quả chỉ có giá trị với bộ phụ thuộc tại thời điểm kiểm tra |
@@ -33,6 +33,7 @@ Các nhóm kiểm thử dưới đây chạy trên dịch vụ thật và cơ s�
 
 | Nhóm | Tình huống đã kiểm tra |
 | --- | --- |
+| Khởi động và sức khỏe | Từ chối khởi động khi khóa ký thiếu hoặc không hợp lệ. `/health` trả 503 khi thư mục đối chứng bị khóa hoặc chỉ đọc |
 | Danh tính | Sai audience, token hết hạn, khóa agent sai, sai liên kết người dùng và agent, sai mật khẩu, dùng lại mã TOTP |
 | Phân quyền | Thiếu quyền, sai chi nhánh, tự sửa quyền, phiên cũ sau khi thay quyền, thu hồi và thay khóa agent |
 | Chính sách | Mặc định từ chối, thứ tự ưu tiên, điều kiện theo thuộc tính, phiên bản cũ, mô phỏng không lưu thay đổi |
@@ -55,7 +56,7 @@ Luồng đầu cuối đã chạy từ Python CLI qua mô hình giả lập, h�
 | Ollama | Qwen 2.5 1.5B chạy cục bộ, tạo đề xuất `orders.read` và nhận kết quả `EXECUTED`. Đây là lần kiểm tra riêng có bật `TEST_OLLAMA` |
 | Chat Completions | Máy chủ HTTPS giả lập kiểm tra cách đọc token, lọc dữ liệu và từ chối đề xuất sai mã đơn |
 | OIDC | Nhà cung cấp định danh tạm kiểm tra discovery qua TLS, PKCE, phiên đăng nhập, yêu cầu MFA và chặn token thử nghiệm trong chế độ chỉ dùng SSO |
-| HTTPS Compose | `tests/https_gate.py` đã qua trên máy phát triển, kiểm tra cookie Secure/HttpOnly, phiên, báo cáo, đăng xuất và Prometheus |
+| HTTPS Compose | `tests/https_gate.py` đã qua trên máy phát triển và runner Linux của GitHub Actions, kiểm tra cookie Secure/HttpOnly, phiên, báo cáo, đăng xuất và Prometheus |
 
 Nhà cung cấp AI bên ngoài và IdP của tổ chức chưa được nghiệm thu.
 
@@ -72,9 +73,9 @@ Lần hồi quy gần nhất gửi 150 yêu cầu đọc có xác thực, dùng 
 | Chỉ số | Giá trị |
 | --- | ---: |
 | Phản hồi thành công | 150/150 |
-| Trung vị p50 | 14,8 ms |
-| p95 | 23,7 ms |
-| Thông lượng | 951,5 yêu cầu/giây |
+| Trung vị p50 | 13,7 ms |
+| p95 | 22,5 ms |
+| Thông lượng | 1.013,5 yêu cầu/giây |
 
 Phép đo dùng API chạy trực tiếp trên máy phát triển và dữ liệu nhỏ. Chưa đo tải ghi kéo dài, tải hoàn tiền hoặc thời gian phản hồi của mô hình ở quy mô triển khai thực tế.
 
@@ -82,7 +83,7 @@ Phép đo dùng API chạy trực tiếp trên máy phát triển và dữ liệ
 
 Workflow [gateway.yml](.github/workflows/gateway.yml) chạy khi push lên `main`, tạo pull request hoặc khởi chạy thủ công. Kết quả trên runner được công bố tại [GitHub Actions](https://github.com/jtuongdang/agent-governance-gateway/actions).
 
-Tại lần rà soát tài liệu này, [bản chạy dd10245](https://github.com/jtuongdang/agent-governance-gateway/actions/runs/52488194995) dừng ở bước kiểm tra HTTPS và telemetry với HTTP 500. Vì vậy kết quả hồi quy cục bộ ở trên chưa xác nhận workflow CI đã qua.
+Tại lần rà soát tài liệu này, [bản chạy 2efbc54](https://github.com/jtuongdang/agent-governance-gateway/actions/runs/52791350508) trên `main` đã qua toàn bộ job `verify`, gồm kiểm thử trên cơ sở dữ liệu tạm và bước kiểm tra HTTPS cùng telemetry. Job triển khai staging không chạy trong lần này.
 
 ## Phạm vi chưa nghiệm thu
 
