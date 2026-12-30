@@ -1,6 +1,6 @@
 English | [Tiếng Việt](README.vi.md)
 
-[Operations guide](docs/OPERATIONS.md) · [Architecture](ARCHITECTURE.md) · [UML and ERD](docs/UML/README.md) · [Verification](VERIFICATION.md)
+[Demo video](docs/demo/sentinel-web.mp4) · [Operations guide](docs/OPERATIONS.md) · [Architecture](ARCHITECTURE.md) · [UML and ERD](docs/UML/README.md) · [Verification](VERIFICATION.md)
 
 # Sentinel
 
@@ -30,6 +30,14 @@ Agent: "Refund ORD-1002 300000"
 ```
 
 Orders, refunds and payments are simulated. The screens are in Vietnamese.
+
+---
+
+## Demo
+
+[![A 300,000 ₫ refund is held by policy, approved by a person, then executed](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4)
+
+**[▶ Watch the full video](docs/demo/sentinel-web.mp4)** (2 minutes, Vietnamese narration and subtitles)
 
 ---
 
