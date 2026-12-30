@@ -6,6 +6,7 @@ services:
     ports: !reset []
     restart: unless-stopped
   gateway-api:
+    user: "${GATEWAY_USER:?run infra/https.sh}"
     ports: !reset []
     restart: unless-stopped
     environment:

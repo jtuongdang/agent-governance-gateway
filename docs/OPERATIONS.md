@@ -168,6 +168,8 @@ Workflow [gateway.yml](../.github/workflows/gateway.yml) chạy kiểm thử khi
 
 Runner staging cần nhãn `sentinel-staging`, môi trường GitHub `staging`, Docker, Python, OpenSSL và thư mục `/opt/sentinel` đã khởi tạo khóa cùng cấu hình. Job chép bản mã đã kiểm thử vào thư mục này và chạy `infra/https.sh`. Sao lưu trước khi nâng cấp.
 
+Trong bản HTTPS, Gateway chạy bằng UID và GID của người chạy `infra/https.sh`, không có capability nào. Người dùng đó phải sở hữu `.local/service.pem` và `.local/https-witness`. Đặt `GATEWAY_USER=uid:gid` nếu hai đường dẫn này thuộc người dùng khác.
+
 ## Sao lưu và phục hồi
 
 Bước khởi tạo hiện tại tạo bảng tài khoản, thêm cột xét duyệt và cập nhật trigger trong giao dịch. Dự án chưa có bộ migration quản lý đầy đủ việc nâng cấp giữa các phiên bản.

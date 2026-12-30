@@ -34,9 +34,15 @@ jobs:
       - name: Build and test against isolated databases
         run: bash infra/check.sh
       - name: Build HTTPS deployment and verify telemetry
+        id: https
         run: |
           bash infra/https.sh
           python3 tests/https_gate.py
+      - name: Show gateway logs
+        if: failure() && steps.https.outcome == 'failure'
+        run: |
+          bash infra/https.sh logs --no-color --tail 200 init gateway-api 2>&1 |
+            sed -E 's/[0-9a-fA-F]{64}/[REDACTED]/g'
       - name: Stop preview
         if: always()
         run: if test -f infra/.env; then bash infra/https.sh down; fi
