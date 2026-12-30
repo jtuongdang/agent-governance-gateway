@@ -13,7 +13,7 @@ fi
 REDIS_DB=0
 if [[ "${AGG_TEST:-}" = 1 ]]; then REDIS_DB=13; fi
 export REDIS="127.0.0.1:56379,password=$REDIS_SECRET,defaultDatabase=$REDIS_DB" MAC_SECRET PEPPER
-export SERVICE_PRIVATE="$PWD/.local/service.pem" ORDERS_URL=http://127.0.0.1:57444
+export SERVICE_PRIVATE="${SERVICE_PRIVATE:-$PWD/.local/service.pem}" ORDERS_URL=http://127.0.0.1:57444
 export LAB_DIR="${LAB_DIR:-$PWD/.local/witness}"
 export DB="Host=127.0.0.1;Port=55432;Database=governance${DB_SUFFIX:-};Username=gateway;Password=$APP_SECRET"
 if [[ "$1" = init ]]; then

@@ -12,7 +12,25 @@ public sealed partial class Store
     static string Alarm => Path.Combine(Folder, "broken");
     public static void Healthy()
     {
-        if (File.Exists(Alarm)) throw new Fault(503, "LEDGER_BROKEN");
+        if (Exists(Alarm)) throw new Fault(503, "LEDGER_BROKEN");
+    }
+    // An alarm that cannot be written is lost, so readiness also needs write access.
+    public static void Ready()
+    {
+        Healthy();
+        try
+        {
+            using var probe = new FileStream(Path.Combine(Folder, ".probe-" + Guid.NewGuid().ToString("N")),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new Fault(503, "WITNESS_UNAVAILABLE"); }
+    }
+    // File.Exists reports false when the folder is missing or unreadable, which would hide the alarm.
+    static bool Exists(string path)
+    {
+        try { File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) when (Directory.Exists(Folder)) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new Fault(503, "WITNESS_UNAVAILABLE"); }
     }
     public async Task<Reply> TraceEvents(Call c, Guid trace, Dictionary<string, string> query)
     {
@@ -62,7 +80,7 @@ public sealed partial class Store
                     checked_at = DateTime.UtcNow
                 });
             }
-            if (File.Exists(Anchor))
+            if (Exists(Anchor))
             {
                 string[] fields = (File.ReadLines(Anchor).LastOrDefault() ?? "").Split(' ');
                 if (fields.Length != 3 || !long.TryParse(fields[0], out anchored) || !Canon.Same(fields[2], Canon.Mac(Env("MAC_SECRET"), "witness1:" + fields[0] + " " + fields[1])))
@@ -89,7 +107,7 @@ public sealed partial class Store
             }
             return anchored == 0 ? Answer("UNANCHORED", "NO_WITNESS") : n == anchored ? Answer("VERIFIED", null) : Answer("PARTIAL", "UNANCHORED_TAIL");
         }
-        catch (IOException) { throw new Fault(503, "WITNESS_UNAVAILABLE"); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new Fault(503, "WITNESS_UNAVAILABLE"); }
         finally { VerifyGate.Release(); }
     }
     public async Task Maintenance()

@@ -16,9 +16,27 @@ public class Orders
     readonly SigningCredentials signer;
     public Orders()
     {
-        var rsa = RSA.Create();
-        rsa.ImportFromPem(File.ReadAllText(Store.Env("SERVICE_PRIVATE")));
-        signer = new(new RsaSecurityKey(rsa), "RS256");
+        var path = Store.Env("SERVICE_PRIVATE");
+        try
+        {
+            var rsa = RSA.Create();
+            rsa.ImportFromPem(File.ReadAllText(path));
+            signer = new(new RsaSecurityKey(rsa), "RS256");
+            // A public key imports cleanly and only fails when signing.
+            new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(signingCredentials: signer));
+        }
+        catch (Exception ex)
+        {
+            // Report neither the setting nor the inner message: either could carry key material.
+            var reason = ex switch
+            {
+                FileNotFoundException or DirectoryNotFoundException => "file not found",
+                UnauthorizedAccessException => "permission denied or not a file",
+                IOException => "file cannot be read",
+                _ => "not a usable RSA private key"
+            };
+            throw new InvalidOperationException($"Cannot load the service signing key from SERVICE_PRIVATE: {reason} ({ex.GetType().Name})");
+        }
     }
     public async Task<(int, JsonElement)> Send(string id, string branch, string dept, Guid trace, Operation? op = null, Job? job = null, Ticket? ticket = null, bool lookup = false)
     {
