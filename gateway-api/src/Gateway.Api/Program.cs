@@ -25,6 +25,15 @@ if (Environment.GetEnvironmentVariable("INIT_DB") == "yes")
     await Sessions.Bootstrap(db);
     return;
 }
+// Load the signing key now: a lazy singleton would only fail on the first order request.
+try { app.Services.GetRequiredService<Orders>(); }
+catch (Exception ex)
+{
+    // Exit explicitly: an unhandled exception aborts, which leaves the process spinning as PID 1 in a container.
+    Console.Error.WriteLine("Startup failed. " + ex.Message);
+    Environment.ExitCode = 1;
+    return;
+}
 app.UseRouting();
 app.UseHttpMetrics();
 app.Use(async (ctx, next) =>
@@ -81,7 +90,7 @@ app.Use(async (ctx, next) =>
 Sessions.Map(app);
 app.MapGet("/health", async (Store db) =>
 {
-    Store.Healthy();
+    Store.Ready();
     var ok = await db.Database.CanConnectAsync() && (await db.Redis.PingAsync()).TotalSeconds < 2;
     return Results.Json(new { ok }, statusCode: ok ? 200 : 503);
 });

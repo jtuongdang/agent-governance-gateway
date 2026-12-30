@@ -149,6 +149,50 @@ def serve(name):
             proc.wait(timeout=10)
 
 
+def signing_key():
+    lab = pathlib.Path(os.environ["LAB_DIR"])
+    broken = lab / "invalid.pem"
+    broken.write_text("PRIVATE-MARKER")
+    for path, reason in [
+        (lab / "absent.pem", "file not found"),
+        (broken, "not a usable RSA private key"),
+    ]:
+        result = subprocess.run(
+            ["bash", "infra/service.sh", "api"],
+            env=dict(os.environ, SERVICE_PRIVATE=str(path)),
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=30,
+        )
+        output = result.stdout + result.stderr
+        # A crash would also be nonzero, but it hangs when the gateway is PID 1.
+        assert result.returncode == 1 and reason in output, output
+        assert "PRIVATE-MARKER" not in output
+    broken.unlink()
+    print("PASS startup: gateway refuses a missing or invalid signing key", flush=True)
+
+
+def witness():
+    if os.geteuid() == 0:
+        print("SKIP witness: root ignores folder permissions", flush=True)
+        return
+    lab = pathlib.Path(os.environ["LAB_DIR"])
+    mode = lab.stat().st_mode & 0o777
+    h = headers()
+    # 0 hides an existing alarm, 0o500 would lose a new one.
+    for locked in (0, 0o500):
+        lab.chmod(locked)
+        try:
+            assert req("/health", {}, want=503)["code"] == "WITNESS_UNAVAILABLE"
+            if locked == 0:
+                assert req("/v1/traces", h, {}, 503)["code"] == "WITNESS_UNAVAILABLE"
+        finally:
+            lab.chmod(mode)
+    assert req("/health", {})["ok"]
+    print("PASS health: inaccessible or read-only witness folder is a 503", flush=True)
+
+
 def main():
     global gov, biz
     phase = int(sys.argv[1]) if len(sys.argv) > 1 else 1
@@ -182,7 +226,9 @@ def main():
         with contextlib.ExitStack() as stack:
             if phase >= 2:
                 stack.enter_context(serve("mock"))
+            signing_key()
             api = stack.enter_context(serve("api"))
+            witness()
             foundation()
             if phase >= 2:
                 tools()
