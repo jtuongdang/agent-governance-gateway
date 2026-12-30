@@ -1,6 +1,6 @@
 English | [Tiếng Việt](README.vi.md)
 
-[Demo video](docs/demo/sentinel-web.mp4) · [Operations guide](docs/OPERATIONS.md) · [Architecture](ARCHITECTURE.md) · [UML and ERD](docs/UML/README.md) · [Verification](VERIFICATION.md)
+[Demo video](docs/demo/sentinel-web.mp4?raw=true) · [Operations guide](docs/OPERATIONS.md) · [Architecture](ARCHITECTURE.md) · [UML and ERD](docs/UML/README.md) · [Verification](VERIFICATION.md)
 
 # Sentinel
 
@@ -35,9 +35,9 @@ Orders, refunds and payments are simulated. The screens are in Vietnamese.
 
 ## Demo
 
-[![A 300,000 ₫ refund is held by policy, approved by a person, then executed](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4)
+[![A 300,000 ₫ refund is held by policy, approved by a person, then executed](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4?raw=true)
 
-**[▶ Watch the full video](docs/demo/sentinel-web.mp4)** (2 minutes, Vietnamese narration and subtitles)
+**[⬇ Download the full video](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 8 MB, 2 minutes, Vietnamese narration and subtitles)
 
 ---
 

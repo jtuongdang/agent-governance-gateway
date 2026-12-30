@@ -1,6 +1,6 @@
 [English](README.md) | Tiếng Việt
 
-[Video demo](docs/demo/sentinel-web.mp4) · [Hướng dẫn vận hành](docs/OPERATIONS.md) · [Kiến trúc](ARCHITECTURE.md) · [UML và ERD](docs/UML/README.md) · [Kết quả kiểm thử](VERIFICATION.md)
+[Video demo](docs/demo/sentinel-web.mp4?raw=true) · [Hướng dẫn vận hành](docs/OPERATIONS.md) · [Kiến trúc](ARCHITECTURE.md) · [UML và ERD](docs/UML/README.md) · [Kết quả kiểm thử](VERIFICATION.md)
 
 # Sentinel
 
@@ -35,9 +35,9 @@ Agent: "Refund ORD-1002 300000"
 
 ## Video demo
 
-[![Khoản hoàn 300.000 ₫ bị chính sách giữ lại, được người duyệt đồng ý rồi mới thực thi](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4)
+[![Khoản hoàn 300.000 ₫ bị chính sách giữ lại, được người duyệt đồng ý rồi mới thực thi](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4?raw=true)
 
-**[▶ Xem video đầy đủ](docs/demo/sentinel-web.mp4)** (2 phút, có lời đọc và phụ đề tiếng Việt)
+**[⬇ Tải video đầy đủ](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 8 MB, 2 phút, có lời đọc và phụ đề tiếng Việt)
 
 ---
 
