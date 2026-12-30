@@ -154,6 +154,19 @@ test("Approvals · reconciling ticket in the list is not read again", async ({
   await expect(page.getByText("Đang đối soát biên nhận")).toBeVisible();
   expect(count.details).toBe(opened + 1);
 });
+test("Approvals · shortcut works as soon as the ticket is shown", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.querySelector("aside .sub .tag")) return;
+      observer.disconnect();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "r" }));
+    }).observe(document, { subtree: true, childList: true });
+  });
+  await setup(page);
+  await expect(page.getByPlaceholder("Lý do quyết định")).toBeVisible();
+});
 for (const [status, label] of [
   ["FAILED", "Thất bại"],
   ["EXPIRED", "Hết hạn"],
