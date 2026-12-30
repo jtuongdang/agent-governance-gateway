@@ -23,6 +23,9 @@ const labels: Record<string, string> = {
   FAILED: "Thất bại",
   ALL: "Tất cả",
 };
+const settled = (r: Row) =>
+  ["EXECUTED", "REJECTED", "EXPIRED", "FAILED"].includes(r.status) &&
+  !r.reconciliation_required;
 function remaining(r: Row, now: number) {
   let n = Math.max(0, Math.ceil((Date.parse(r.expires_at) - now) / 1000));
   return r.status === "PENDING" ? (
@@ -118,15 +121,31 @@ export function Approvals({
           window.innerWidth >= 1024
         )
           select(list[0]?.ticket_id || "");
-        if (
-          !decision &&
-          selected &&
-          (!row ||
-            row.version !== current?.version ||
-            row.reconciliation_required !== current?.reconciliation_required)
-        ) {
-          const d = await api(auth, "approvals/" + selected);
-          if (live) setData(d);
+        if (!decision && selected && (row || !current || !settled(current))) {
+          // Mỗi lần đọc chi tiết ghi một TICKET_VIEWED, nên phiếu ngoài danh
+          // sách được theo dõi qua API danh sách.
+          let latest = row;
+          if (!latest && current) {
+            const found = await api(
+              auth,
+              "approvals?" +
+                new URLSearchParams({
+                  status: "ALL",
+                  limit: "100",
+                  trace_id: current.trace_id,
+                }),
+            );
+            if (!live) return;
+            latest = found.items.find((x: Row) => x.ticket_id === selected);
+          }
+          if (
+            !latest ||
+            latest.version !== current?.version ||
+            latest.reconciliation_required !== current?.reconciliation_required
+          ) {
+            const d = await api(auth, "approvals/" + selected);
+            if (live) setData(d);
+          }
         }
         if (live && !decision) fail("");
       } catch (e) {
@@ -150,6 +169,7 @@ export function Approvals({
     decision,
     cursors,
     current?.version,
+    current?.reconciliation_required,
     closed,
   ]);
   useEffect(() => {

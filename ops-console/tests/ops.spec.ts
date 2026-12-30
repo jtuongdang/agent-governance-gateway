@@ -18,9 +18,11 @@ test("Operator review, policy and trace screens", async ({ page }) => {
   await page.locator('tr[id="' + expected + '"]').click();
   await expect(page.getByText("550.000 ₫")).toBeVisible();
   await expect(page.getByRole("button", { name: "Chính sách" })).toBeDisabled();
-  let sends = 0;
+  let sends = 0,
+    details = 0;
   page.on("request", (r) => {
     if (r.url().endsWith("/approve")) sends++;
+    if (r.url().endsWith("/approvals/" + expected)) details++;
   });
   await page.screenshot({ path: "../.local/inbox.png" });
   await page.getByRole("tab", { name: "Trang chủ" }).click();
@@ -36,6 +38,9 @@ test("Operator review, policy and trace screens", async ({ page }) => {
     timeout: 12000,
   });
   expect(sends).toBe(1);
+  const settled = details;
+  await page.waitForTimeout(11000);
+  expect(details).toBe(settled);
   await login("PolicyAdmin");
   await expect(
     page.getByText("p-review", { exact: true }).first(),
