@@ -127,7 +127,7 @@ bash infra/check.sh
 
 Script biên dịch toàn bộ, chạy unit test, kiểm thử HTTP, trình duyệt và MCP trên cơ sở dữ liệu tạm. Cần Docker, .NET SDK 10, Node.js từ 22.12 hoặc 24, Chrome và các cổng trống 5178, 55432, 56379, 57443, 57444. Dừng bản HTTP trước khi chạy.
 
-Lần chạy gần nhất trên máy phát triển đạt 13/13 unit test và 7/7 kịch bản trình duyệt. Workflow CI trên GitHub hiện đang lỗi. Xem [kết quả kiểm thử](VERIFICATION.md) để biết phần đã và chưa kiểm tra.
+Lần chạy gần nhất trên máy phát triển đạt 23/23 unit test và 13/13 kịch bản trình duyệt. Workflow CI trên GitHub [đã qua tại `2efbc54`](https://github.com/jtuongdang/agent-governance-gateway/actions/runs/52791350508). Xem [kết quả kiểm thử](VERIFICATION.md) để biết phần đã và chưa kiểm tra.
 
 ---
 
