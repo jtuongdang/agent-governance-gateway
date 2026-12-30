@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 export WITNESS_DIR="$PWD/.local/https-witness"
+# The gateway drops all capabilities, so it must own the 0600 key and the witness folder it mounts.
+export GATEWAY_USER="${GATEWAY_USER:-$(id -u):$(id -g)}"
 compose=(docker compose -p agg-https -f infra/compose.yaml -f infra/https.yaml --profile app)
 if [[ "${1:-up}" != up ]]; then exec "${compose[@]}" "$@"; fi
 bash infra/bootstrap.sh

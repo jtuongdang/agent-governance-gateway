@@ -1,5 +1,5 @@
 import { Split } from "./Split";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   RefreshCw,
   Check,
@@ -222,7 +222,9 @@ export function Approvals({
       reload((n) => n + 1);
     }
   }
-  useEffect(() => {
+  // Gắn trong cùng lần vẽ, để phím bấm ngay khi phiếu hiện ra không rơi vào
+  // trình nghe của lần vẽ trước.
+  useLayoutEffect(() => {
     function key(e: KeyboardEvent) {
       if (
         !active ||
