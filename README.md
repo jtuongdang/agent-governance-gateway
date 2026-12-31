@@ -37,7 +37,7 @@ Orders, refunds and payments are simulated. The screens are in Vietnamese.
 
 [![A 300,000 ₫ refund is held by policy, approved by a person, then executed](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4?raw=true)
 
-**[⬇ Download the full video](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 8 MB, 2 minutes, Vietnamese narration and subtitles)
+**[⬇ Download the full video](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 9 MB, 45 seconds, Vietnamese narration, [subtitles](docs/demo/sentinel.vi.srt)) or the **[vertical version](docs/demo/sentinel-vertical.mp4?raw=true)** (6 MB). Terminal output is shortened.
 
 ---
 
