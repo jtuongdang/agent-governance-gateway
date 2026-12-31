@@ -37,7 +37,7 @@ Agent: "Refund ORD-1002 300000"
 
 [![Khoản hoàn 300.000 ₫ bị chính sách giữ lại, được người duyệt đồng ý rồi mới thực thi](docs/demo/preview.gif)](docs/demo/sentinel-web.mp4?raw=true)
 
-**[⬇ Tải video đầy đủ](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 8 MB, 2 phút, có lời đọc và phụ đề tiếng Việt)
+**[⬇ Tải video đầy đủ](docs/demo/sentinel-web.mp4?raw=true)** (MP4, 9 MB, 45 giây, có lời đọc tiếng Việt và [phụ đề](docs/demo/sentinel.vi.srt)) hoặc **[bản dọc](docs/demo/sentinel-vertical.mp4?raw=true)** (6 MB). Kết quả trên terminal đã được rút gọn.
 
 ---
 

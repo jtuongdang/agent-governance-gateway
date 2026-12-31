@@ -1,0 +1,51 @@
+1
+00:00:00,120 --> 00:00:02,673
+AI xin hoàn 300 nghìn cho khách. Duyệt luôn không?
+
+2
+00:00:02,723 --> 00:00:05,679
+Khoan đã, đơn này trước đó đã hoàn 250 nghìn rồi.
+
+3
+00:00:05,729 --> 00:00:08,684
+Phần mềm Sentinel giữ lệnh đó lại, chờ con người quyết định.
+
+4
+00:00:08,849 --> 00:00:12,601
+AI chỉ được đề xuất. Lệnh vừa gửi đi, kết quả trả về là chờ phê duyệt.
+
+5
+00:00:13,399 --> 00:00:17,358
+Vì sao bị giữ? Cộng cả lần trước là 550 nghìn, vượt ngưỡng 500 nghìn.
+
+6
+00:00:17,516 --> 00:00:20,874
+Người duyệt thấy đủ: đã thu, đã hoàn, đang đề nghị và còn lại bao nhiêu.
+
+7
+00:00:21,033 --> 00:00:22,795
+Người gửi yêu cầu không thể tự duyệt.
+
+8
+00:00:22,845 --> 00:00:25,001
+Kiểm tra xong, nhập lý do rồi mới bấm duyệt.
+
+9
+00:00:26,383 --> 00:00:29,152
+Được duyệt rồi, lệnh mới chạy, và AI nhận lại kết quả.
+
+10
+00:00:30,433 --> 00:00:33,590
+Chính sách nào áp dụng, ai duyệt, lúc nào, tất cả đều có nhật ký.
+
+11
+00:00:33,750 --> 00:00:36,700
+Bấm một nút là kiểm tra được nhật ký có bị sửa hay không.
+
+12
+00:00:37,619 --> 00:00:40,584
+AI làm việc nhanh, còn việc rủi ro vẫn do con người quyết định.
+
+13
+00:00:40,634 --> 00:00:43,567
+Phần mềm Sentinel, cổng kiểm soát cho AI trong doanh nghiệp.
